@@ -1,0 +1,160 @@
+.sg-glass-panel {
+  background: linear-gradient(
+    180deg,
+    rgba(7, 24, 43, 0.78) 0%,
+    rgba(4, 15, 30, 0.88) 100%
+  );
+  border: 1px solid rgba(21, 62, 99, 0.85);
+  box-shadow:
+    inset 0 1px 0 0 rgba(19, 170, 255, 0.18),
+    0 24px 60px -24px rgba(2, 7, 19, 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.sg-glass-card {
+  background: linear-gradient(
+    180deg,
+    rgba(9, 29, 52, 0.68) 0%,
+    rgba(6, 19, 38, 0.84) 100%
+  );
+  border: 1px solid rgba(21, 62, 99, 0.78);
+  box-shadow: inset 0 1px 0 0 rgba(19, 170, 255, 0.14);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease,
+    transform 0.25s ease;
+}
+
+.sg-glass-card:hover {
+  border-color: rgba(19, 170, 255, 0.65);
+  box-shadow:
+    inset 0 1px 0 0 rgba(19, 170, 255, 0.28),
+    0 14px 36px -14px rgba(19, 170, 255, 0.25);
+  transform: translateY(-2px);
+}
+
+.sg-primary-btn {
+  background: linear-gradient(90deg, #0755db 0%, #13aaff 100%);
+  box-shadow:
+    0 0 26px rgba(19, 170, 255, 0.38),
+    inset 0 1px 0 rgba(238, 246, 255, 0.34);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.25s ease,
+    filter 0.2s ease;
+}
+
+.sg-primary-btn:hover {
+  filter: brightness(1.08);
+  box-shadow:
+    0 0 36px rgba(19, 170, 255, 0.58),
+    inset 0 1px 0 rgba(238, 246, 255, 0.48);
+  transform: translateY(-1px);
+}
+
+.sg-secondary-btn {
+  background: rgba(7, 24, 43, 0.78);
+  border: 1px solid rgba(21, 62, 99, 0.92);
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.2s ease;
+}
+
+.sg-secondary-btn:hover {
+  border-color: rgba(19, 170, 255, 0.68);
+  background: rgba(10, 34, 60, 0.88);
+  transform: translateY(-1px);
+}
+
+.sg-icon-tile {
+  background: radial-gradient(
+    circle at 50% 0%,
+    rgba(19, 170, 255, 0.24) 0%,
+    rgba(7, 85, 219, 0.08) 72%
+  );
+  border: 1px solid rgba(19, 170, 255, 0.3);
+  box-shadow: inset 0 1px 0 rgba(19, 170, 255, 0.22);
+}
+
+.sg-section-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(21, 62, 99, 0.75) 20%,
+    rgba(19, 170, 255, 0.52) 50%,
+    rgba(21, 62, 99, 0.75) 80%,
+    transparent 100%
+  );
+}
+
+.sg-orbital-grid {
+  background-image:
+    radial-gradient(circle at 50% 50%, rgba(19, 170, 255, 0.14) 0%, transparent 62%),
+    linear-gradient(to right, rgba(21, 62, 99, 0.15) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(21, 62, 99, 0.15) 1px, transparent 1px);
+  background-size: 100% 100%, 48px 48px, 48px 48px;
+}
+
+@keyframes sg-pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.86);
+  }
+}
+
+.sg-status-dot {
+  animation: sg-pulse-dot 2.4s ease-in-out infinite;
+}
+
+@keyframes sg-dash-flow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.sg-flow-line {
+  stroke-dasharray: 6 6;
+  animation: sg-dash-flow 1.8s linear infinite;
+}
+
+@keyframes sg-globe-spin {
+  from {
+    background-position-x: 0%;
+  }
+  to {
+    background-position-x: 200%;
+  }
+}
+
+.sg-real-globe {
+  background-image: url('https://cdn.jsdelivr.net/npm/three-globe/example/img/earth-blue-marble.jpg');
+  background-size: 200% 100%;
+  background-repeat: repeat-x;
+  animation: sg-globe-spin 34s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sg-status-dot,
+  .sg-flow-line,
+  .sg-real-globe {
+    animation: none;
+  }
+  .sg-glass-card,
+  .sg-primary-btn,
+  .sg-secondary-btn {
+    transition: none;
+  }
+}
