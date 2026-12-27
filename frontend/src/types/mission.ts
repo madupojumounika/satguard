@@ -21,19 +21,83 @@ export interface TrajectoryPoint {
   altKm: number;
 }
 
+export type SatelliteCategory =
+  | 'Stations & Crewed'
+  | 'Earth Observation'
+  | 'Communications'
+  | 'Navigation'
+  | 'Science'
+  | 'Debris'
+  | 'Unknown';
+
+export type SatelliteObjectType = 'PAYLOAD' | 'DEBRIS' | 'ROCKET BODY' | 'UNKNOWN';
+
+export type ProviderErrorKind =
+  | 'unreachable'
+  | 'http_error'
+  | 'rate_limited'
+  | 'empty_response'
+  | 'parse_error'
+  | 'validation_error';
+
+export type CacheState = 'fresh' | 'cached' | 'stale_fallback' | 'empty';
+
+export interface OrbitalDiagnostics {
+  providerStatus: string;
+  httpStatus: number | null;
+  contentType: string | null;
+  format: string;
+  totalRecordsFetched: number;
+  validRecordsParsed: number;
+  rejectedRecords: number;
+  propagatedSuccessCount: number;
+  propagatedFailureCount: number;
+  cacheState: CacheState;
+  nextRefreshAllowedAt: string;
+  lastAttemptAt: string;
+  errorKind?: ProviderErrorKind;
+  issVerificationStatus: string;
+}
+
+export interface OrbitalCategoryCount {
+  category: SatelliteCategory;
+  count: number;
+  percentage: number;
+}
+
 export interface PropagatedSatellite {
   noradId: number;
   name: string;
+  intlDesignator: string;
+  category: SatelliteCategory;
+  objectType: SatelliteObjectType;
+  operator: string | null;
   line1: string;
   line2: string;
   epochIso: string;
+  epochAgeHours: number;
+  isStale: boolean;
+  retrievalTimestamp?: string;
+  propagationTimestamp?: string;
   latitudeDeg: number;
   longitudeDeg: number;
   altitudeKm: number;
   velocityKmS: number;
   orbitalPeriodMin: number;
   inclinationDeg: number;
+  eccentricity: number;
+  raanDeg: number;
+  argPerigeeDeg: number;
+  meanAnomalyDeg: number;
+  meanMotionRevPerDay: number;
+  semiMajorAxisKm: number;
+  perigeeKm: number;
+  apogeeKm: number;
+  bstar?: number;
+  meanMotionDot?: number;
   trajectory: TrajectoryPoint[];
+  sourceFormat?: string;
+  processingMethod?: string;
   sourceClassification: 'REAL_PUBLIC_DATA';
   positionClassification: 'DERIVED_DATA';
   source: string;
@@ -46,7 +110,10 @@ export interface OrbitalFeedResponse {
   fetchedAt: string;
   note: string;
   error?: string;
+  errorKind?: ProviderErrorKind;
   satellites: PropagatedSatellite[];
+  categories?: OrbitalCategoryCount[];
+  diagnostics?: OrbitalDiagnostics;
 }
 
 export interface TelemetryPoint {

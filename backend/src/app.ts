@@ -6,6 +6,8 @@ import { env } from './config/env.js';
 import type { IUserStore } from './models/User.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createMissionRouter } from './routes/missionRoutes.js';
+import { createOrbitalRouter } from './routes/orbitalRoutes.js';
+import { createTwinRouter } from './routes/twinRoutes.js';
 
 export function createApp(userStore: IUserStore) {
   const app = express();
@@ -27,6 +29,8 @@ export function createApp(userStore: IUserStore) {
 
   app.use('/api/auth', createAuthRouter(userStore));
   app.use('/api/mission', createMissionRouter(userStore));
+  app.use('/api/orbital', createOrbitalRouter(userStore));
+  app.use('/api/digital-twin', createTwinRouter(userStore));
 
   return app;
 }

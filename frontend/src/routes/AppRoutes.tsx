@@ -4,10 +4,13 @@ import { ProtectedRoute } from '../components/ProtectedRoute';
 import { useAuth } from '../context/AuthContext';
 import { AuthPage } from '../pages/AuthPage';
 import { DashboardModulePlaceholderPage } from '../pages/DashboardModulePlaceholderPage';
+import { DigitalTwinPage } from '../pages/DigitalTwinPage';
 import { LandingPage } from '../pages/LandingPage';
 import { MissionControlPage } from '../pages/MissionControlPage';
 import { OnboardingPage } from '../pages/OnboardingPage';
+import { OrbitalIntelligencePage } from '../pages/OrbitalIntelligencePage';
 import { PlaceholderRoutePage } from '../pages/PlaceholderRoutePage';
+import { SatelliteExplorerPage } from '../pages/SatelliteExplorerPage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -59,6 +62,11 @@ export function AppRoutes() {
         <Route element={<ProtectedRoute />}>
           <Route path="/onboarding" element={<OnboardingPage />} />
           <Route path="/mission-control" element={<MissionControlPage />} />
+          <Route path="/dashboard" element={<MissionControlPage />} />
+          <Route path="/orbital-intelligence" element={<OrbitalIntelligencePage />} />
+          <Route path="/explore" element={<SatelliteExplorerPage />} />
+          <Route path="/satellites" element={<SatelliteExplorerPage />} />
+          <Route path="/digital-twin" element={<DigitalTwinPage />} />
           <Route
             path="/fault-diagnosis"
             element={
@@ -121,36 +129,6 @@ export function AppRoutes() {
           />
         </Route>
 
-        <Route
-          path="/digital-twin"
-          element={
-            <DualContextPlaceholder
-              title="Spacecraft Digital Twin Studio"
-              routePath="/digital-twin"
-              description="Temporary route placeholder. The dedicated full-screen Digital Twin subsystem explorer will be implemented in a subsequent phase."
-            />
-          }
-        />
-        <Route
-          path="/explore"
-          element={
-            <DualContextPlaceholder
-              title="Satellite Explorer (Coming Soon)"
-              routePath="/explore"
-              description="Coming soon. The Satellite Explorer catalog and orbital parameters view will be built in a subsequent phase."
-            />
-          }
-        />
-        <Route
-          path="/orbital-intelligence"
-          element={
-            <DualContextPlaceholder
-              title="Orbital Intelligence (Coming Soon)"
-              routePath="/orbital-intelligence"
-              description="Coming soon. Full SGP4 orbital propagation, pass predictions, and CelesTrak ephemeris inspection will be implemented in a subsequent phase."
-            />
-          }
-        />
         <Route
           path="/telemetry-intelligence"
           element={

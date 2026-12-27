@@ -14,6 +14,7 @@ export interface UserRecord {
   organization?: string;
   resetTokenHash?: string | null;
   resetTokenExpiresAt?: number | null;
+  favoriteNoradIds?: number[];
   createdAt: string;
   updatedAt: string;
 }
@@ -26,6 +27,7 @@ export interface PublicUser {
   onboardingCompleted: boolean;
   missionFocus?: string;
   organization?: string;
+  favoriteNoradIds: number[];
   createdAt: string;
 }
 
@@ -38,6 +40,7 @@ export function toPublicUser(user: UserRecord): PublicUser {
     onboardingCompleted: user.onboardingCompleted,
     missionFocus: user.missionFocus,
     organization: user.organization,
+    favoriteNoradIds: Array.isArray(user.favoriteNoradIds) ? user.favoriteNoradIds : [],
     createdAt: user.createdAt,
   };
 }
@@ -60,6 +63,7 @@ interface UserDocument extends Document {
   organization?: string;
   resetTokenHash?: string | null;
   resetTokenExpiresAt?: number | null;
+  favoriteNoradIds?: number[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -75,6 +79,7 @@ const userSchema = new Schema<UserDocument>(
     organization: { type: String },
     resetTokenHash: { type: String, default: null },
     resetTokenExpiresAt: { type: Number, default: null },
+    favoriteNoradIds: { type: [Number], default: [] },
   },
   { timestamps: true }
 );
@@ -95,6 +100,7 @@ function mapMongoDoc(doc: UserDocument): UserRecord {
     organization: doc.organization,
     resetTokenHash: doc.resetTokenHash,
     resetTokenExpiresAt: doc.resetTokenExpiresAt,
+    favoriteNoradIds: Array.isArray(doc.favoriteNoradIds) ? doc.favoriteNoradIds : [],
     createdAt: doc.createdAt.toISOString(),
     updatedAt: doc.updatedAt.toISOString(),
   };
@@ -195,6 +201,7 @@ export class FileUserStore implements IUserStore {
       onboardingCompleted: false,
       resetTokenHash: null,
       resetTokenExpiresAt: null,
+      favoriteNoradIds: [],
       createdAt: now,
       updatedAt: now,
     };

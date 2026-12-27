@@ -6,6 +6,7 @@ export interface AuthUser {
   onboardingCompleted: boolean;
   missionFocus?: string;
   organization?: string;
+  favoriteNoradIds?: number[];
   createdAt: string;
 }
 
