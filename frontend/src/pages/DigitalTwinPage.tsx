@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   AlertCircle,
-  AlertTriangle,
-  Box,
+  ArrowLeft,
   Cpu,
   HelpCircle,
   Layers,
@@ -12,7 +11,6 @@ import {
   PanelLeftOpen,
   PanelRightOpen,
   RotateCcw,
-  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { DataClassificationBadge } from '../components/dashboard/DataClassificationBadge';
@@ -35,6 +33,7 @@ import type {
 import type { MissionAlert, PropagatedSatellite } from '../types/mission';
 
 export function DigitalTwinPage() {
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const noradParam = Number(searchParams.get('noradId'));
   const targetNoradId = Number.isInteger(noradParam) && noradParam > 0 ? noradParam : null;
@@ -60,7 +59,7 @@ export function DigitalTwinPage() {
   const [operatingMode, setOperatingMode] = useState<StudioOperatingMode>('standard');
   const [explodeFactor, setExplodeFactor] = useState(0);
   const [showLabels, setShowLabels] = useState(false);
-  const [highlightAnomalies, setHighlightAnomalies] = useState(true);
+  const [highlightAnomalies] = useState(true);
   const [resetSignal, setResetSignal] = useState(0);
 
   const [leftCollapsed, setLeftCollapsed] = useState(false);
@@ -248,23 +247,14 @@ export function DigitalTwinPage() {
     [selectedComponentId, selectedComponent, components, recordLocalEvent]
   );
 
-  const handleToggleIsolate = useCallback(
-    (id: string) => {
-      setIsolatedId((prev) => {
-        const next = prev === id ? null : id;
-        setOperatingMode(next ? 'isolation' : 'standard');
-        return next;
-      });
-      setSelectedComponentId(id);
-    },
-    []
-  );
-
-  const handleToggleIsolateSelected = useCallback(() => {
-    const targetId = selectedComponentId ?? components[0]?.id;
-    if (!targetId) return;
-    handleToggleIsolate(targetId);
-  }, [selectedComponentId, components, handleToggleIsolate]);
+  const handleToggleIsolate = useCallback((id: string) => {
+    setIsolatedId((prev) => {
+      const next = prev === id ? null : id;
+      setOperatingMode(next ? 'isolation' : 'standard');
+      return next;
+    });
+    setSelectedComponentId(id);
+  }, []);
 
   const handleToggleHide = useCallback((id: string) => {
     setHiddenIds((prev) =>
@@ -356,85 +346,83 @@ export function DigitalTwinPage() {
           </div>
         )}
 
-        <header className="sg-glass-panel flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3.5 py-2.5">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="sg-icon-tile flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[#13AAFF]">
-              <Box className="h-5 w-5" aria-hidden="true" />
-            </div>
+        <header className="sg-glass-panel flex flex-wrap items-center justify-between gap-3 rounded-2xl px-3.5 py-2">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => navigate('/mission-control')}
+              title="Back to Mission Control"
+              aria-label="Back to Mission Control"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#153E63] bg-[#040E1F] text-[#91A9C1] transition hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="font-display text-lg font-bold tracking-tight text-[#EEF6FF] sm:text-xl">
-                  Spacecraft Digital Twin Studio
-                </h1>
-                <span className="rounded-full border border-[#153E63] bg-[#040E1F] px-2 py-0.5 font-mono text-[10px] text-[#7AD6FF]">
-                  {attachedSatellite
-                    ? `${attachedSatellite.name} (${attachedSatellite.noradId})`
-                    : activeModel?.shortLabel ?? 'Reference Spacecraft'}
-                </span>
-                {activeModel && (
-                  <span className="rounded-full border border-amber-400/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-                    v{activeModel.version} · Generic Reference
-                  </span>
-                )}
-              </div>
+              <h1 className="font-display text-base font-bold tracking-tight text-[#EEF6FF] sm:text-lg">
+                Spacecraft Digital Twin Studio
+              </h1>
               <p className="text-[11px] text-[#91A9C1]">
-                {activeModel?.disclaimer ??
-                  'Illustrative Reference Spacecraft — Not a Mission-Specific Digital Twin.'}
+                Interactive 3D engineering environment for spacecraft systems analysis
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            <DataClassificationBadge
-              classification={twinState?.classification ?? 'SIMULATED_DATA'}
-              compact
-            />
+          <button
+            type="button"
+            onClick={() => setModelModalOpen(true)}
+            className="flex flex-wrap items-center gap-2.5 rounded-xl border border-[#153E63]/80 bg-[#040E1F]/90 px-3 py-1.5 text-[11px] transition hover:border-[#13AAFF]"
+          >
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="text-[#91A9C1]">Model:</span>
+              <span className="font-semibold text-[#EEF6FF]">
+                {attachedSatellite
+                  ? `${attachedSatellite.name} (Ref v${activeModel?.version ?? '2.1'})`
+                  : `${activeModel?.shortLabel ?? 'Reference Satellite'} v${activeModel?.version ?? '2.1'}`}
+              </span>
+            </span>
 
-            <div className="inline-flex rounded-xl border border-[#153E63] bg-[#061326] p-0.5 text-[10px]">
-              <button
-                type="button"
-                onClick={() => setScenario('benchmark')}
-                className={`rounded-lg px-2 py-1 font-medium transition ${
-                  scenario === 'benchmark'
-                    ? 'bg-[#0755DB] text-[#EEF6FF]'
-                    : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-                }`}
-              >
-                Benchmark Telemetry
-              </button>
-              <button
-                type="button"
-                onClick={() => setScenario('no-telemetry')}
-                className={`rounded-lg px-2 py-1 font-medium transition ${
-                  scenario === 'no-telemetry'
-                    ? 'bg-rose-500/30 text-rose-200'
-                    : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-                }`}
-              >
-                No Telemetry
-              </button>
-            </div>
+            <span className="hidden text-[#153E63] sm:inline">|</span>
 
+            <span className="flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  scenario === 'benchmark' ? 'bg-amber-400' : 'bg-rose-400'
+                }`}
+              />
+              <span className="text-[#91A9C1]">Data:</span>
+              <DataClassificationBadge
+                classification={twinState?.classification ?? 'SIMULATED_DATA'}
+                compact
+              />
+            </span>
+
+            {twinState?.generatedAt && (
+              <>
+                <span className="hidden text-[#153E63] md:inline">|</span>
+                <span className="hidden font-mono text-[10px] text-[#91A9C1] md:inline">
+                  Updated: {twinState.generatedAt.slice(0, 16).replace('T', ' ')} UTC
+                </span>
+              </>
+            )}
+          </button>
+
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setModelModalOpen(true)}
-              className="inline-flex items-center gap-1 rounded-xl border border-[#153E63] bg-[#061326] px-2.5 py-1.5 text-[11px] font-semibold text-[#EEF6FF] hover:border-[#13AAFF]"
-            >
-              <SlidersHorizontal className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
-              <span>Model Info</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setHighlightAnomalies((p) => !p)}
-              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-[11px] font-semibold transition ${
-                highlightAnomalies
-                  ? 'border-amber-400/55 bg-amber-500/15 text-amber-200'
-                  : 'border-[#153E63] bg-[#061326] text-[#91A9C1]'
+              onClick={() =>
+                setScenario((prev) =>
+                  prev === 'benchmark' ? 'no-telemetry' : 'benchmark'
+                )
+              }
+              className={`rounded-xl border px-2.5 py-1.5 text-[10px] font-semibold transition ${
+                scenario === 'no-telemetry'
+                  ? 'border-rose-400/50 bg-rose-500/15 text-rose-200'
+                  : 'border-[#153E63] bg-[#040E1F] text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]'
               }`}
             >
-              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Anomalies</span>
+              {scenario === 'benchmark' ? 'Test No Telemetry' : 'Restore Stream'}
             </button>
 
             <button
@@ -442,10 +430,10 @@ export function DigitalTwinPage() {
               onClick={handleResetWorkspace}
               title="Reset workspace"
               aria-label="Reset workspace"
-              className="inline-flex items-center gap-1 rounded-xl border border-[#153E63] bg-[#061326] px-2.5 py-1.5 text-[11px] font-semibold text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#153E63] bg-[#040E1F] px-2.5 py-1.5 text-[11px] font-semibold text-[#EEF6FF] hover:border-[#13AAFF]"
             >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Reset</span>
+              <RotateCcw className="h-3.5 w-3.5 text-[#7AD6FF]" aria-hidden="true" />
+              <span>Reset</span>
             </button>
 
             <button
@@ -453,21 +441,22 @@ export function DigitalTwinPage() {
               onClick={toggleWorkspaceFullscreen}
               title="Fullscreen Studio"
               aria-label="Fullscreen Studio"
-              className="rounded-xl border border-[#153E63] bg-[#061326] p-1.5 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[#153E63] bg-[#040E1F] px-2.5 py-1.5 text-[11px] font-semibold text-[#EEF6FF] hover:border-[#13AAFF]"
             >
               {isWorkspaceFullscreen ? (
-                <Minimize2 className="h-4 w-4" aria-hidden="true" />
+                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
               ) : (
-                <Maximize2 className="h-4 w-4" aria-hidden="true" />
+                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
               )}
+              <span className="hidden sm:inline">Fullscreen</span>
             </button>
 
             <button
               type="button"
               onClick={() => setHelpModalOpen(true)}
-              title="Studio help and data disclaimers"
-              aria-label="Studio help and data disclaimers"
-              className="rounded-xl border border-[#153E63] bg-[#061326] p-1.5 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+              title="Studio help and data provenance"
+              aria-label="Studio help and data provenance"
+              className="flex h-8 w-8 items-center justify-center rounded-full border border-[#153E63] bg-[#040E1F] text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
             >
               <HelpCircle className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -491,14 +480,14 @@ export function DigitalTwinPage() {
           >
             <Cpu className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
             <span>
-              {selectedComponent ? `Inspect: ${selectedComponent.name}` : 'Component Inspector'}
+              {selectedComponent ? `Inspect: ${selectedComponent.name}` : 'Component Details'}
             </span>
           </button>
         </div>
 
-        <div className="relative flex min-h-[540px] flex-1 gap-3">
+        <div className="relative flex min-h-[500px] flex-1 gap-3 lg:min-h-[540px]">
           {!leftCollapsed ? (
-            <div className="hidden w-[290px] shrink-0 xl:block">
+            <div className="hidden w-[285px] shrink-0 xl:block">
               {activeModel && (
                 <SpacecraftExplorerSidebar
                   model={activeModel}
@@ -507,7 +496,9 @@ export function DigitalTwinPage() {
                   activeSubsystem={activeSubsystem}
                   hiddenIds={hiddenIds}
                   isolatedId={isolatedId}
-                  subsystemFocusActive={operatingMode === 'subsystem'}
+                  operatingMode={operatingMode}
+                  showLabels={showLabels}
+                  explodeFactor={explodeFactor}
                   onSelectComponent={handleSelectComponent}
                   onSelectSubsystem={handleSelectSubsystem}
                   onToggleHide={handleToggleHide}
@@ -520,6 +511,9 @@ export function DigitalTwinPage() {
                       setOperatingMode('standard');
                     }
                   }}
+                  onToggleLabels={() => setShowLabels((p) => !p)}
+                  onChangeMode={handleChangeMode}
+                  onChangeExplodeFactor={setExplodeFactor}
                   onCollapse={() => setLeftCollapsed(true)}
                 />
               )}
@@ -530,7 +524,7 @@ export function DigitalTwinPage() {
               onClick={() => setLeftCollapsed(false)}
               title="Expand Spacecraft Explorer"
               aria-label="Expand Spacecraft Explorer"
-              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#153E63] bg-[#061326] text-[#7AD6FF] hover:border-[#13AAFF] xl:flex"
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#153E63] bg-[#040E1F] text-[#7AD6FF] hover:border-[#13AAFF] xl:flex"
             >
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -552,13 +546,10 @@ export function DigitalTwinPage() {
                 resetSignal={resetSignal}
                 onSelectComponent={handleSelectComponent}
                 onChangeMode={handleChangeMode}
-                onChangeExplodeFactor={setExplodeFactor}
-                onToggleLabels={() => setShowLabels((p) => !p)}
-                onToggleIsolateSelected={handleToggleIsolateSelected}
                 onResetWorkspace={handleResetWorkspace}
               />
             ) : (
-              <div className="sg-glass-panel flex h-[540px] items-center justify-center rounded-2xl text-xs text-[#91A9C1]">
+              <div className="sg-glass-panel flex h-[500px] items-center justify-center rounded-2xl text-xs text-[#91A9C1]">
                 {isLoading ? 'Loading spacecraft digital twin definition...' : 'Model unavailable.'}
               </div>
             )}
@@ -578,9 +569,9 @@ export function DigitalTwinPage() {
             <button
               type="button"
               onClick={() => setRightCollapsed(false)}
-              title="Expand Component Inspector"
-              aria-label="Expand Component Inspector"
-              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#153E63] bg-[#061326] text-[#7AD6FF] hover:border-[#13AAFF] xl:flex"
+              title="Expand Component Details"
+              aria-label="Expand Component Details"
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#153E63] bg-[#040E1F] text-[#7AD6FF] hover:border-[#13AAFF] xl:flex"
             >
               <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -608,7 +599,9 @@ export function DigitalTwinPage() {
                 activeSubsystem={activeSubsystem}
                 hiddenIds={hiddenIds}
                 isolatedId={isolatedId}
-                subsystemFocusActive={operatingMode === 'subsystem'}
+                operatingMode={operatingMode}
+                showLabels={showLabels}
+                explodeFactor={explodeFactor}
                 onSelectComponent={(id) => {
                   handleSelectComponent(id);
                   setMobileExplorerOpen(false);
@@ -625,6 +618,9 @@ export function DigitalTwinPage() {
                   setActiveSubsystem(null);
                   setOperatingMode('standard');
                 }}
+                onToggleLabels={() => setShowLabels((p) => !p)}
+                onChangeMode={handleChangeMode}
+                onChangeExplodeFactor={setExplodeFactor}
                 onCollapse={() => setMobileExplorerOpen(false)}
                 isMobileDrawer
               />
@@ -759,16 +755,13 @@ export function DigitalTwinPage() {
               </div>
               <ul className="mt-3 space-y-2 text-[11px] text-[#91A9C1]">
                 <li>
-                  <strong className="text-[#EEF6FF]">3D Navigation:</strong> Left-drag to orbit (or toggle Pan Drag), right-drag to pan, scroll or use +/- to zoom, and click empty background space to clear selection.
+                  <strong className="text-[#EEF6FF]">3D Navigation:</strong> Hover over any component to reveal its label; click to open Component Details; click empty space or the Earth horizon to clear selection.
                 </li>
                 <li>
-                  <strong className="text-[#EEF6FF]">Operating Modes:</strong> Switch cleanly between Standard, Exploded, Component Isolation, Wireframe, and Subsystem Focus views.
+                  <strong className="text-[#EEF6FF]">View Options:</strong> Use the left Explorer toggles for Show Labels, Wireframe Mode, Exploded View, Isolate, Hide, or Subsystem Focus.
                 </li>
                 <li>
-                  <strong className="text-[#EEF6FF]">Honest Health & Telemetry:</strong> Unmapped subsystems display <em>No Telemetry Available</em> and are never assumed Healthy.
-                </li>
-                <li>
-                  <strong className="text-[#EEF6FF]">AI Anomaly Attribution:</strong> Anomaly highlights distinguish observed channels, verified component mappings, and uncertain AI hypotheses.
+                  <strong className="text-[#EEF6FF]">Honest Telemetry & Health:</strong> Unmapped assemblies report <em>No Telemetry Available</em> and display N/A on the health gauge.
                 </li>
               </ul>
             </div>

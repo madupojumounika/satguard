@@ -22,6 +22,12 @@ const CLASSIFICATION_STYLES: Record<
     style: 'border-sky-400/35 bg-sky-500/12 text-sky-300',
     title: 'Archived historical mission dataset',
   },
+  OPERATOR_SUPPLIED_ORBIT_DATA: {
+    label: 'OPERATOR_SUPPLIED_ORBIT_DATA',
+    shortLabel: 'OPERATOR DATA',
+    style: 'border-teal-400/35 bg-teal-500/12 text-teal-300',
+    title: 'Operator-imported telemetry or mission dataset',
+  },
   DERIVED_DATA: {
     label: 'DERIVED_DATA',
     shortLabel: 'DERIVED SGP4',

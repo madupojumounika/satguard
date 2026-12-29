@@ -7,6 +7,9 @@ import type { IUserStore } from './models/User.js';
 import { createAuthRouter } from './routes/authRoutes.js';
 import { createMissionRouter } from './routes/missionRoutes.js';
 import { createOrbitalRouter } from './routes/orbitalRoutes.js';
+import { createTelemetryRouter } from './routes/telemetryRoutes.js';
+import { createAnomalyRouter } from './routes/anomalyRoutes.js';
+import { createFaultRouter } from './routes/faultRoutes.js';
 import { createTwinRouter } from './routes/twinRoutes.js';
 
 export function createApp(userStore: IUserStore) {
@@ -20,7 +23,7 @@ export function createApp(userStore: IUserStore) {
       credentials: true,
     })
   );
-  app.use(express.json({ limit: '64kb' }));
+  app.use(express.json({ limit: '512kb' }));
   app.use(cookieParser());
 
   app.get('/api/health', (_req, res) => {
@@ -31,6 +34,9 @@ export function createApp(userStore: IUserStore) {
   app.use('/api/mission', createMissionRouter(userStore));
   app.use('/api/orbital', createOrbitalRouter(userStore));
   app.use('/api/digital-twin', createTwinRouter(userStore));
+  app.use('/api/telemetry', createTelemetryRouter(userStore));
+  app.use('/api/anomaly-detection', createAnomalyRouter(userStore));
+  app.use('/api/fault-diagnosis', createFaultRouter(userStore));
 
   return app;
 }

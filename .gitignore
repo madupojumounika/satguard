@@ -1,5 +1,7 @@
 node_modules/
+**/node_modules/
 .data/
+**/.data/
 
 dist/
 dist-ssr/
@@ -23,11 +25,15 @@ yarn-debug.log*
 pnpm-debug.log*
 
 __pycache__/
+**/__pycache__/
 *.py[cod]
 *$py.class
 .venv/
+**/.venv/
 venv/
+**/venv/
 .pytest_cache/
+**/.pytest_cache/
 
 .DS_Store
 Thumbs.db
@@ -38,3 +44,8 @@ Thumbs.db
 
 docs/
 IMPLEMENTATION_STATUS.md
+datasets/**/*.csv
+datasets/**/*.zip
+datasets/**/*.part
+datasets/**/*.json
+datasets/**/*.meta.json

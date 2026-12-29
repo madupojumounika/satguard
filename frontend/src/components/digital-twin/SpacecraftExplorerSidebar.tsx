@@ -1,19 +1,32 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertCircle,
+  AlertTriangle,
+  BatteryCharging,
+  Box,
+  CheckCircle2,
   ChevronDown,
   ChevronRight,
+  Compass,
+  Cpu,
   Eye,
   EyeOff,
+  Flame,
   Focus,
-  Layers,
-  PanelLeftClose,
+  MinusCircle,
+  Radio,
+  Satellite,
   Search,
+  Sun,
+  Thermometer,
   X,
+  Zap,
 } from 'lucide-react';
 import type {
   ComponentHealthDetail,
   HealthState,
   SpacecraftModelSummary,
+  StudioOperatingMode,
   SubsystemCategory,
 } from '../../types/digitalTwin';
 
@@ -24,22 +37,34 @@ interface SpacecraftExplorerSidebarProps {
   activeSubsystem: SubsystemCategory | null;
   hiddenIds: string[];
   isolatedId: string | null;
-  subsystemFocusActive: boolean;
+  operatingMode: StudioOperatingMode;
+  showLabels: boolean;
+  explodeFactor: number;
   onSelectComponent: (id: string | null) => void;
   onSelectSubsystem: (subsystem: SubsystemCategory) => void;
   onToggleHide: (id: string) => void;
   onToggleIsolate: (id: string) => void;
   onResetVisibility: () => void;
+  onToggleLabels: () => void;
+  onChangeMode: (mode: StudioOperatingMode) => void;
+  onChangeExplodeFactor: (value: number) => void;
   onCollapse: () => void;
   isMobileDrawer?: boolean;
 }
 
-function getHealthDotClass(state: HealthState): string {
-  if (state === 'Healthy') return 'bg-emerald-400';
-  if (state === 'Warning') return 'bg-amber-400';
-  if (state === 'Critical') return 'bg-rose-400';
-  return 'bg-slate-400';
-}
+const SUBSYSTEM_ICON: Record<SubsystemCategory, typeof Box> = {
+  'Structure and Bus': Box,
+  'Electrical Power System': Zap,
+  'Solar Array System': Sun,
+  'Battery System': BatteryCharging,
+  'Communication System': Radio,
+  'Antenna Assembly': Satellite,
+  'Thermal Control System': Thermometer,
+  'Attitude Determination and Control': Compass,
+  'Onboard Computer': Cpu,
+  Sensors: Eye,
+  'Propulsion System': Flame,
+};
 
 function getAggregateHealth(items: ComponentHealthDetail[]): HealthState {
   if (items.some((c) => c.healthState === 'Critical')) return 'Critical';
@@ -49,6 +74,19 @@ function getAggregateHealth(items: ComponentHealthDetail[]): HealthState {
   return 'No Telemetry Available';
 }
 
+function renderStatusIcon(state: HealthState) {
+  if (state === 'Healthy') {
+    return <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />;
+  }
+  if (state === 'Warning') {
+    return <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" aria-hidden="true" />;
+  }
+  if (state === 'Critical') {
+    return <AlertCircle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />;
+  }
+  return <MinusCircle className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />;
+}
+
 export function SpacecraftExplorerSidebar({
   model,
   components,
@@ -56,21 +94,27 @@ export function SpacecraftExplorerSidebar({
   activeSubsystem,
   hiddenIds,
   isolatedId,
-  subsystemFocusActive,
+  operatingMode,
+  showLabels,
+  explodeFactor,
   onSelectComponent,
   onSelectSubsystem,
   onToggleHide,
   onToggleIsolate,
   onResetVisibility,
+  onToggleLabels,
+  onChangeMode,
+  onChangeExplodeFactor,
   onCollapse,
   isMobileDrawer = false,
 }: SpacecraftExplorerSidebarProps) {
   const [search, setSearch] = useState('');
+  const [rootExpanded, setRootExpanded] = useState(true);
   const [expandedSubsystems, setExpandedSubsystems] = useState<Record<string, boolean>>(() => {
     const initial: Record<string, boolean> = {};
-    for (const sub of model.subsystems) {
-      initial[sub] = true;
-    }
+    model.subsystems.forEach((sub, idx) => {
+      initial[sub] = idx < 4;
+    });
     return initial;
   });
 
@@ -103,51 +147,45 @@ export function SpacecraftExplorerSidebar({
     }));
   };
 
-  const setAllExpanded = (expanded: boolean) => {
-    const next: Record<string, boolean> = {};
-    for (const sub of model.subsystems) {
-      next[sub] = expanded;
-    }
-    setExpandedSubsystems(next);
-  };
+  const wireframeActive = operatingMode === 'wireframe';
+  const explodedActive = operatingMode === 'exploded' || explodeFactor > 0;
 
   return (
     <aside
       aria-label="Spacecraft Explorer"
-      className={`sg-glass-panel flex h-full flex-col overflow-hidden rounded-2xl p-3 ${
+      className={`sg-glass-panel flex h-full flex-col justify-between overflow-hidden rounded-2xl p-3 ${
         isMobileDrawer ? 'w-full' : ''
       }`}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[#153E63]/70 pb-2.5">
-        <div className="flex items-center gap-2">
-          <Layers className="h-4 w-4 text-[#13AAFF]" aria-hidden="true" />
-          <div>
-            <p className="font-mono text-[10px] font-bold tracking-[0.16em] text-[#7AD6FF]">
-              SPACECRAFT
-            </p>
-            <p className="text-[11px] font-semibold text-[#EEF6FF]">
-              {model.subsystems.length} Subsystems · {components.length} Parts
-            </p>
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex items-center justify-between gap-2 border-b border-[#153E63]/70 pb-2">
+          <h2 className="font-display text-sm font-bold text-[#EEF6FF]">
+            Spacecraft Explorer
+          </h2>
+
+          <div className="flex items-center gap-1">
+            {(hiddenIds.length > 0 || isolatedId || operatingMode === 'subsystem') && (
+              <button
+                type="button"
+                onClick={onResetVisibility}
+                className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-[#13AAFF] hover:bg-[#071D38]"
+              >
+                Show All
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onCollapse}
+              title="Close Spacecraft Explorer"
+              aria-label="Close Spacecraft Explorer"
+              className="rounded-lg p-1 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onCollapse}
-          title={isMobileDrawer ? 'Close explorer drawer' : 'Collapse explorer'}
-          aria-label={isMobileDrawer ? 'Close explorer drawer' : 'Collapse explorer'}
-          className="rounded-lg border border-[#153E63] bg-[#061326] p-1 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
-        >
-          {isMobileDrawer ? (
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
-        </button>
-      </div>
-
-      <div className="mt-2.5 space-y-2">
-        <div className="relative">
+        <div className="relative mt-2.5">
           <Search
             className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#91A9C1]"
             aria-hidden="true"
@@ -156,165 +194,245 @@ export function SpacecraftExplorerSidebar({
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search component or subsystem..."
+            placeholder="Search components..."
             aria-label="Search spacecraft components"
-            className="h-8 w-full rounded-xl border border-[#153E63] bg-[#061326] pl-8 pr-2.5 text-xs text-[#EEF6FF] placeholder-[#91A9C1]/65 outline-none focus:border-[#13AAFF]"
+            className="h-8 w-full rounded-xl border border-[#153E63] bg-[#040E1F] pl-8 pr-2.5 text-xs text-[#EEF6FF] placeholder-[#91A9C1]/65 outline-none focus:border-[#13AAFF]"
           />
         </div>
 
-        <div className="flex items-center justify-between text-[10px] text-[#91A9C1]">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAllExpanded(true)}
-              className="hover:text-[#EEF6FF]"
-            >
-              Expand All
-            </button>
-            <span>·</span>
-            <button
-              type="button"
-              onClick={() => setAllExpanded(false)}
-              className="hover:text-[#EEF6FF]"
-            >
-              Collapse All
-            </button>
-          </div>
+        <div className="mt-2.5 flex-1 overflow-y-auto pr-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setRootExpanded((p) => !p)}
+            aria-expanded={rootExpanded}
+            className="flex w-full items-center gap-1.5 rounded-lg px-1.5 py-1 text-left text-xs font-bold text-[#EEF6FF] hover:bg-[#07182B]"
+          >
+            {rootExpanded ? (
+              <ChevronDown className="h-3.5 w-3.5 text-[#91A9C1]" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-3.5 w-3.5 text-[#91A9C1]" aria-hidden="true" />
+            )}
+            <Box className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
+            <span>Spacecraft</span>
+          </button>
 
-          {(hiddenIds.length > 0 || isolatedId || subsystemFocusActive) && (
-            <button
-              type="button"
-              onClick={onResetVisibility}
-              className="font-semibold text-[#13AAFF] hover:underline"
-            >
-              Show All
-            </button>
+          {rootExpanded && (
+            <div className="mt-1 space-y-1 pl-2">
+              {groupedSubsystems.length === 0 ? (
+                <div className="rounded-xl border border-[#153E63]/55 bg-[#040E1F]/70 p-3 text-center text-[11px] text-[#91A9C1]">
+                  No components match &ldquo;{search}&rdquo;.
+                </div>
+              ) : (
+                groupedSubsystems.map(({ subsystem, items, aggregateHealth }) => {
+                  const isExpanded = search.trim().length > 0 || (expandedSubsystems[subsystem] ?? true);
+                  const isSubActive =
+                    operatingMode === 'subsystem' && activeSubsystem === subsystem;
+                  const SubIcon = SUBSYSTEM_ICON[subsystem] ?? Box;
+
+                  return (
+                    <div key={subsystem} className="space-y-0.5">
+                      <div
+                        className={`flex items-center justify-between gap-1 rounded-lg px-1.5 py-1 transition ${
+                          isSubActive
+                            ? 'bg-[#07264D] text-[#EEF6FF]'
+                            : 'hover:bg-[#06162B] text-[#DCE9F7]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleSubsystem(subsystem)}
+                          aria-expanded={isExpanded}
+                          className="flex min-w-0 flex-1 items-center gap-1.5 text-left text-[11px] font-semibold"
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="h-3 w-3 shrink-0 text-[#91A9C1]" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="h-3 w-3 shrink-0 text-[#91A9C1]" aria-hidden="true" />
+                          )}
+                          <SubIcon className="h-3.5 w-3.5 shrink-0 text-[#7AD6FF]" aria-hidden="true" />
+                          <span className="truncate">{subsystem}</span>
+                        </button>
+
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onSelectSubsystem(subsystem)}
+                            title={`Focus ${subsystem}`}
+                            className={`rounded px-1 py-0.5 text-[9px] font-semibold opacity-70 transition hover:opacity-100 ${
+                              isSubActive ? 'bg-[#13AAFF]/25 text-[#7AD6FF] opacity-100' : 'text-[#91A9C1]'
+                            }`}
+                          >
+                            Focus
+                          </button>
+                          {renderStatusIcon(aggregateHealth)}
+                        </div>
+                      </div>
+
+                      {isExpanded && (
+                        <ul className="space-y-0.5 pl-4">
+                          {items.map((comp) => {
+                            const isSel = comp.id === selectedComponentId;
+                            const isHidden = hiddenIds.includes(comp.id);
+                            const isIso = isolatedId === comp.id;
+
+                            return (
+                              <li
+                                key={comp.id}
+                                className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1 transition ${
+                                  isSel
+                                    ? 'bg-[#0755DB] text-[#EEF6FF] shadow-[0_0_12px_rgba(19,170,255,0.28)]'
+                                    : 'text-[#91A9C1] hover:bg-[#071B33] hover:text-[#EEF6FF]'
+                                }`}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectComponent(comp.id)}
+                                  className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
+                                >
+                                  <Box
+                                    className={`h-3 w-3 shrink-0 ${
+                                      isSel ? 'text-[#EEF6FF]' : 'text-[#7AD6FF]/75'
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate text-[11px] font-medium">
+                                    {comp.name}
+                                  </span>
+                                </button>
+
+                                <div className="flex shrink-0 items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleIsolate(comp.id)}
+                                    title={isIso ? 'Exit isolation' : `Isolate ${comp.name}`}
+                                    aria-label={isIso ? 'Exit isolation' : `Isolate ${comp.name}`}
+                                    className={`rounded p-0.5 transition ${
+                                      isIso
+                                        ? 'bg-white/20 text-white'
+                                        : 'opacity-70 hover:opacity-100'
+                                    }`}
+                                  >
+                                    <Focus className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleHide(comp.id)}
+                                    title={isHidden ? `Show ${comp.name}` : `Hide ${comp.name}`}
+                                    aria-label={isHidden ? `Show ${comp.name}` : `Hide ${comp.name}`}
+                                    className="rounded p-0.5 opacity-70 hover:opacity-100"
+                                  >
+                                    {isHidden ? (
+                                      <EyeOff className="h-3 w-3 text-rose-300" aria-hidden="true" />
+                                    ) : (
+                                      <Eye className="h-3 w-3" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           )}
         </div>
       </div>
 
-      <div className="mt-2 flex-1 space-y-1.5 overflow-y-auto pr-1 text-xs">
-        {groupedSubsystems.length === 0 ? (
-          <div className="rounded-xl border border-[#153E63]/65 bg-[#061326]/70 p-4 text-center text-[11px] text-[#91A9C1]">
-            No components match &ldquo;{search}&rdquo;.
+      <div className="mt-2.5 space-y-2 border-t border-[#153E63]/70 pt-2.5">
+        <p className="text-[11px] font-bold text-[#EEF6FF]">View Options</p>
+
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-[#91A9C1]">Show Labels</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={showLabels}
+            aria-label="Show Labels"
+            onClick={onToggleLabels}
+            className={`relative h-5 w-9 rounded-full transition-colors ${
+              showLabels ? 'bg-[#13AAFF]' : 'bg-[#153E63]'
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+                showLabels ? 'left-[18px]' : 'left-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-[#91A9C1]">Wireframe Mode</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={wireframeActive}
+            aria-label="Wireframe Mode"
+            onClick={() => onChangeMode(wireframeActive ? 'standard' : 'wireframe')}
+            className={`relative h-5 w-9 rounded-full transition-colors ${
+              wireframeActive ? 'bg-[#13AAFF]' : 'bg-[#153E63]'
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+                wireframeActive ? 'left-[18px]' : 'left-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between text-[11px]">
+          <span className="text-[#91A9C1]">Exploded View</span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={explodedActive}
+            aria-label="Exploded View"
+            onClick={() => {
+              if (explodedActive) {
+                onChangeExplodeFactor(0);
+                onChangeMode('standard');
+              } else {
+                onChangeExplodeFactor(0.75);
+                onChangeMode('exploded');
+              }
+            }}
+            className={`relative h-5 w-9 rounded-full transition-colors ${
+              explodedActive ? 'bg-[#13AAFF]' : 'bg-[#153E63]'
+            }`}
+          >
+            <span
+              className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${
+                explodedActive ? 'left-[18px]' : 'left-0.5'
+              }`}
+            />
+          </button>
+        </div>
+
+        {explodedActive && (
+          <div className="pt-0.5">
+            <div className="mb-1 flex justify-between text-[10px] text-[#91A9C1]">
+              <span>Separation</span>
+              <span className="font-mono text-[#7AD6FF]">
+                {Math.round(Math.max(explodeFactor, 0.7) * 100)}%
+              </span>
+            </div>
+            <input
+              type="range"
+              min={0.1}
+              max={1}
+              step={0.05}
+              value={Math.max(0.1, explodeFactor)}
+              onChange={(e) => onChangeExplodeFactor(Number(e.target.value))}
+              aria-label="Exploded separation distance"
+              className="w-full accent-[#13AAFF]"
+            />
           </div>
-        ) : (
-          groupedSubsystems.map(({ subsystem, items, aggregateHealth }) => {
-            const isExpanded = expandedSubsystems[subsystem] ?? true;
-            const isActiveSub = activeSubsystem === subsystem;
-
-            return (
-              <div
-                key={subsystem}
-                className={`rounded-xl border transition ${
-                  isActiveSub && subsystemFocusActive
-                    ? 'border-[#13AAFF]/65 bg-[#071D38]/75'
-                    : 'border-[#153E63]/55 bg-[#041022]/70'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1 px-2 py-1.5">
-                  <button
-                    type="button"
-                    onClick={() => toggleSubsystem(subsystem)}
-                    aria-expanded={isExpanded}
-                    className="flex items-center gap-1.5 text-left text-[11px] font-semibold text-[#EEF6FF] hover:text-[#7AD6FF]"
-                  >
-                    {isExpanded ? (
-                      <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[#91A9C1]" aria-hidden="true" />
-                    ) : (
-                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#91A9C1]" aria-hidden="true" />
-                    )}
-                    <span
-                      className={`h-2 w-2 shrink-0 rounded-full ${getHealthDotClass(
-                        aggregateHealth
-                      )}`}
-                      title={`Subsystem status: ${aggregateHealth}`}
-                    />
-                    <span className="truncate">{subsystem}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onSelectSubsystem(subsystem)}
-                    title={`Focus ${subsystem}`}
-                    className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase transition ${
-                      isActiveSub && subsystemFocusActive
-                        ? 'bg-[#13AAFF]/25 text-[#7AD6FF]'
-                        : 'text-[#91A9C1] hover:bg-[#0B2240] hover:text-[#EEF6FF]'
-                    }`}
-                  >
-                    Focus
-                  </button>
-                </div>
-
-                {isExpanded && (
-                  <ul className="space-y-0.5 border-t border-[#153E63]/45 px-1.5 py-1.5">
-                    {items.map((comp) => {
-                      const isSel = comp.id === selectedComponentId;
-                      const isHidden = hiddenIds.includes(comp.id);
-                      const isIso = isolatedId === comp.id;
-
-                      return (
-                        <li
-                          key={comp.id}
-                          className={`flex items-center justify-between gap-1 rounded-lg px-2 py-1 transition ${
-                            isSel
-                              ? 'border border-[#13AAFF]/75 bg-[#0B2D58]/85 text-[#EEF6FF]'
-                              : 'border border-transparent text-[#91A9C1] hover:bg-[#071B33] hover:text-[#EEF6FF]'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onSelectComponent(comp.id)}
-                            className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                          >
-                            <span
-                              className={`h-1.5 w-1.5 shrink-0 rounded-full ${getHealthDotClass(
-                                comp.healthState
-                              )}`}
-                            />
-                            <span className="truncate text-[11px] font-medium">
-                              {comp.name}
-                            </span>
-                          </button>
-
-                          <div className="flex shrink-0 items-center gap-0.5">
-                            <button
-                              type="button"
-                              onClick={() => onToggleIsolate(comp.id)}
-                              title={isIso ? 'Exit isolation' : `Isolate ${comp.name}`}
-                              aria-label={isIso ? 'Exit isolation' : `Isolate ${comp.name}`}
-                              className={`rounded p-1 transition ${
-                                isIso
-                                  ? 'bg-[#13AAFF]/25 text-[#7AD6FF]'
-                                  : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-                              }`}
-                            >
-                              <Focus className="h-3 w-3" aria-hidden="true" />
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => onToggleHide(comp.id)}
-                              title={isHidden ? `Show ${comp.name}` : `Hide ${comp.name}`}
-                              aria-label={isHidden ? `Show ${comp.name}` : `Hide ${comp.name}`}
-                              className="rounded p-1 text-[#91A9C1] hover:text-[#EEF6FF]"
-                            >
-                              {isHidden ? (
-                                <EyeOff className="h-3 w-3 text-rose-300" aria-hidden="true" />
-                              ) : (
-                                <Eye className="h-3 w-3" aria-hidden="true" />
-                              )}
-                            </button>
-                          </div>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            );
-          })
         )}
       </div>
     </aside>

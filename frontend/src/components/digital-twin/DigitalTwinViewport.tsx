@@ -7,25 +7,37 @@ import {
   useState,
 } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Html, Lightformer, OrbitControls, Stars } from '@react-three/drei';
+import {
+  Edges,
+  Environment,
+  Html,
+  Lightformer,
+  OrbitControls,
+  Stars,
+} from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   Box,
+  Camera,
   Download,
   Focus,
   Grid,
-  Layers,
   Maximize2,
   Minimize2,
-  Move,
+  MousePointer2,
   RotateCcw,
   RotateCw,
-  Tag,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { createProceduralEarthTextures } from '../../assets/earth/proceduralEarthTextures';
+import {
+  getLoadedRealEarthTextures,
+  loadRealEarthTextures,
+  type EarthTextureSet,
+} from '../../assets/earth/realEarthTextures';
 import type {
   CameraPresetKey,
   ComponentHealthDetail,
@@ -51,29 +63,18 @@ interface DigitalTwinViewportProps {
   resetSignal: number;
   onSelectComponent: (id: string | null) => void;
   onChangeMode: (mode: StudioOperatingMode) => void;
-  onChangeExplodeFactor: (value: number) => void;
-  onToggleLabels: () => void;
-  onToggleIsolateSelected: () => void;
   onResetWorkspace: () => void;
 }
 
 const CAMERA_PRESETS: Record<CameraPresetKey, { label: string; pos: [number, number, number] }> = {
-  reset: { label: 'Reset', pos: [4.7, 2.35, 5.1] },
-  fit: { label: 'Fit', pos: [5.4, 2.65, 5.6] },
-  front: { label: 'Front', pos: [6.4, 0.25, 0.05] },
-  side: { label: 'Side', pos: [0.05, 0.25, 6.4] },
-  top: { label: 'Top', pos: [0.05, 6.5, 0.15] },
-  bottom: { label: 'Bottom', pos: [0.05, -6.5, 0.15] },
-  isometric: { label: 'Isometric', pos: [4.5, 3.4, 4.5] },
+  reset: { label: 'Reset', pos: [4.3, 2.0, 4.9] },
+  fit: { label: 'Fit', pos: [5.2, 2.4, 5.5] },
+  front: { label: 'Front', pos: [6.2, 0.3, 0.05] },
+  side: { label: 'Side', pos: [0.05, 0.3, 6.2] },
+  top: { label: 'Top', pos: [0.05, 6.4, 0.15] },
+  bottom: { label: 'Bottom', pos: [0.05, -6.4, 0.15] },
+  isometric: { label: 'Isometric', pos: [4.4, 3.2, 4.4] },
 };
-
-const MODE_LABELS: Array<{ id: StudioOperatingMode; label: string }> = [
-  { id: 'standard', label: 'Standard View' },
-  { id: 'exploded', label: 'Exploded View' },
-  { id: 'isolation', label: 'Component Isolation' },
-  { id: 'wireframe', label: 'Wireframe View' },
-  { id: 'subsystem', label: 'Subsystem View' },
-];
 
 const EXPLODE_VECTORS: Record<TwinMeshKey, [number, number, number]> = {
   bus: [0, 0, 0],
@@ -117,12 +118,12 @@ function getSolarCellTexture(): THREE.CanvasTexture | null {
       const y = r * ch;
       const grad = ctx.createLinearGradient(x, y, x + cw, y + ch);
       grad.addColorStop(0, '#0D4397');
-      grad.addColorStop(0.5, '#1966D2');
+      grad.addColorStop(0.5, '#1B6AE0');
       grad.addColorStop(1, '#082A60');
       ctx.fillStyle = grad;
       ctx.fillRect(x + 2, y + 2, cw - 4, ch - 4);
 
-      ctx.strokeStyle = 'rgba(205, 236, 255, 0.38)';
+      ctx.strokeStyle = 'rgba(205, 236, 255, 0.4)';
       ctx.lineWidth = 1;
       for (let line = 1; line <= 3; line += 1) {
         const ly = y + (ch / 4) * line;
@@ -172,7 +173,7 @@ function getKaptonBumpTexture(): THREE.CanvasTexture | null {
       const crinkle =
         Math.sin(x * 0.35 + Math.cos(y * 0.25) * 2.1) *
         Math.cos(y * 0.35 + Math.sin(x * 0.27) * 2.0);
-      const val = Math.round(128 + crinkle * 92);
+      const val = Math.round(128 + crinkle * 95);
       img.data[idx] = val;
       img.data[idx + 1] = val;
       img.data[idx + 2] = val;
@@ -205,16 +206,107 @@ function getHighlightTone(
   healthState: HealthState,
   highlightAnomalies: boolean
 ): { color: string; intensity: number } {
-  if (isSelected) return { color: '#13AAFF', intensity: 0.75 };
-  if (isHovered) return { color: '#38BDF8', intensity: 0.38 };
-  if (isSubHighlighted) return { color: '#38BDF8', intensity: 0.45 };
+  if (isSelected) return { color: '#13AAFF', intensity: 0.45 };
+  if (isHovered) return { color: '#38BDF8', intensity: 0.28 };
+  if (isSubHighlighted) return { color: '#38BDF8', intensity: 0.35 };
   if (highlightAnomalies && healthState === 'Critical') {
-    return { color: '#F43F5E', intensity: 0.85 };
+    return { color: '#F43F5E', intensity: 0.72 };
   }
   if (highlightAnomalies && healthState === 'Warning') {
-    return { color: '#F59E0B', intensity: 0.65 };
+    return { color: '#F59E0B', intensity: 0.55 };
   }
   return { color: '#000000', intensity: 0 };
+}
+
+function OrbitalEarthHorizon({
+  reducedMotion,
+  onClearSelection,
+}: {
+  reducedMotion: boolean;
+  onClearSelection: () => void;
+}) {
+  const earthRef = useRef<THREE.Mesh>(null);
+  const procedural = useMemo(() => createProceduralEarthTextures(), []);
+  const [realSet, setRealSet] = useState<EarthTextureSet | null>(() =>
+    getLoadedRealEarthTextures()
+  );
+
+  useEffect(() => {
+    let active = true;
+    if (!realSet) {
+      loadRealEarthTextures()
+        .then((set) => {
+          if (active) setRealSet(set);
+        })
+        .catch(() => {});
+    }
+    return () => {
+      active = false;
+    };
+  }, [realSet]);
+
+  useEffect(() => {
+    return () => {
+      procedural.dispose();
+    };
+  }, [procedural]);
+
+  useFrame((_, delta) => {
+    if (!reducedMotion && earthRef.current) {
+      earthRef.current.rotation.y += delta * 0.012;
+    }
+  });
+
+  const dayMap = realSet?.dayMap ?? procedural.dayMap;
+  const cloudsMap = realSet?.cloudsMap ?? procedural.cloudsMap;
+
+  return (
+    <group
+      position={[-1.4, -14.2, -5.2]}
+      onClick={() => onClearSelection()}
+    >
+      <mesh ref={earthRef}>
+        <sphereGeometry args={[12.5, 48, 48]} />
+        <meshStandardMaterial
+          map={dayMap}
+          roughness={0.85}
+          metalness={0.05}
+        />
+      </mesh>
+      <mesh scale={1.006}>
+        <sphereGeometry args={[12.5, 48, 48]} />
+        <meshStandardMaterial
+          map={cloudsMap}
+          transparent
+          opacity={0.34}
+          depthWrite={false}
+        />
+      </mesh>
+      <mesh scale={1.028}>
+        <sphereGeometry args={[12.5, 48, 48]} />
+        <shaderMaterial
+          transparent
+          depthWrite={false}
+          side={THREE.BackSide}
+          blending={THREE.AdditiveBlending}
+          vertexShader={`
+            varying vec3 vNormal;
+            void main() {
+              vNormal = normalize(normalMatrix * normal);
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }
+          `}
+          fragmentShader={`
+            varying vec3 vNormal;
+            void main() {
+              float intensity = pow(0.68 - dot(vNormal, vec3(0.0, 0.0, 1.0)), 2.8);
+              gl_FragColor = vec4(0.14, 0.65, 1.0, 1.0) * intensity * 1.15;
+            }
+          `}
+        />
+      </mesh>
+    </group>
+  );
 }
 
 function SpacecraftStudioScene({
@@ -364,7 +456,7 @@ function SpacecraftStudioScene({
       comp.healthState,
       highlightAnomalies
     );
-    return { isSelected, dimmed, hl };
+    return { isSelected, isHovered, dimmed, hl };
   };
 
   const getPartHandlers = (id: string) => ({
@@ -390,11 +482,17 @@ function SpacecraftStudioScene({
     if (!showLabels && !isHovered) return null;
     if (!isVisible(comp)) return null;
     return (
-      <Html position={pos} center distanceFactor={8.5} zIndexRange={[10, 0]} className="pointer-events-none">
+      <Html
+        position={pos}
+        center
+        distanceFactor={8.2}
+        zIndexRange={[10, 0]}
+        className="pointer-events-none"
+      >
         <div
-          className={`pointer-events-none whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-semibold backdrop-blur-md transition ${
+          className={`pointer-events-none whitespace-nowrap rounded-lg border px-2.5 py-0.5 text-[10px] font-semibold backdrop-blur-md transition ${
             isHovered || isSel
-              ? 'border-[#13AAFF] bg-[#0755DB]/95 text-[#EEF6FF] shadow-[0_0_12px_rgba(19,170,255,0.55)]'
+              ? 'border-[#38BDF8] bg-[#04152D]/92 text-[#EEF6FF] shadow-[0_0_14px_rgba(19,170,255,0.5)]'
               : 'border-[#153E63] bg-[#040E1F]/85 text-[#91A9C1]'
           }`}
         >
@@ -421,9 +519,13 @@ function SpacecraftStudioScene({
   if (loadedGltfScene) {
     return (
       <>
-        <ambientLight intensity={0.55} color="#8CC8FF" />
-        <directionalLight position={[6, 5, 5]} intensity={2.6} castShadow />
-        <Stars radius={50} depth={26} count={1100} factor={2.2} saturation={0} fade />
+        <ambientLight intensity={0.5} color="#8CC8FF" />
+        <directionalLight position={[6, 5, 5]} intensity={2.7} castShadow />
+        <Stars radius={55} depth={26} count={1200} factor={2.1} saturation={0} fade />
+        <OrbitalEarthHorizon
+          reducedMotion={reducedMotion}
+          onClearSelection={() => onSelectComponent(null)}
+        />
         <group ref={spacecraftRootRef as RefObject<THREE.Group>}>
           <primitive object={loadedGltfScene} />
         </group>
@@ -445,12 +547,12 @@ function SpacecraftStudioScene({
       <ambientLight intensity={0.48} color="#8CC8FF" />
       <directionalLight
         position={[6.5, 5.2, 5.0]}
-        intensity={2.9}
+        intensity={3.0}
         color="#F8FAFC"
         castShadow
         shadow-mapSize={[1024, 1024]}
       />
-      <pointLight position={[-5.5, -2.5, -4.5]} intensity={1.25} color="#13AAFF" />
+      <pointLight position={[-5.5, -2.5, -4.5]} intensity={1.35} color="#13AAFF" />
 
       <Environment resolution={128}>
         <Lightformer
@@ -463,7 +565,7 @@ function SpacecraftStudioScene({
         />
         <Lightformer
           form="ring"
-          intensity={1.2}
+          intensity={1.3}
           color="#13AAFF"
           position={[-5, -3, -4]}
           rotation={[0, Math.PI / 4, 0]}
@@ -471,9 +573,14 @@ function SpacecraftStudioScene({
         />
       </Environment>
 
-      <Stars radius={55} depth={28} count={1150} factor={2.1} saturation={0} fade />
+      <Stars radius={58} depth={28} count={1300} factor={2.1} saturation={0} fade />
 
-      <group ref={spacecraftRootRef as RefObject<THREE.Group>}>
+      <OrbitalEarthHorizon
+        reducedMotion={reducedMotion}
+        onClearSelection={() => onSelectComponent(null)}
+      />
+
+      <group ref={spacecraftRootRef as RefObject<THREE.Group>} rotation={[0.14, -0.32, 0.08]}>
         {busComp && isVisible(busComp) && (
           <group
             name={busComp.id}
@@ -483,15 +590,17 @@ function SpacecraftStudioScene({
             {...getPartHandlers(busComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(busComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(busComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
                 <>
-                  <mesh castShadow receiveShadow rotation={[0, 0, Math.PI / 2]}>
-                    <cylinderGeometry args={[0.56, 0.56, 1.78, 8]} />
+                  <mesh castShadow receiveShadow>
+                    <boxGeometry args={[1.38, 1.08, 1.06]} />
                     <meshStandardMaterial
-                      color="#A9BDD3"
-                      metalness={0.86}
+                      color="#D49B35"
+                      bumpMap={foilBump}
+                      bumpScale={0.025}
+                      metalness={0.88}
                       roughness={0.22}
                       wireframe={wireframe}
                       transparent={dimmed}
@@ -499,19 +608,17 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && (
+                      <Edges threshold={12} color="#38BDF8" />
+                    )}
                   </mesh>
-                  {[-0.82, -0.45, 0.45, 0.82].map((xPos) => (
-                    <mesh
-                      key={xPos}
-                      castShadow
-                      rotation={[0, 0, Math.PI / 2]}
-                      position={[xPos, 0, 0]}
-                    >
-                      <cylinderGeometry args={[0.61, 0.61, 0.055, 16]} />
+                  {[-0.68, 0.68].map((xPos) => (
+                    <mesh key={xPos} castShadow position={[xPos, 0, 0]}>
+                      <boxGeometry args={[0.07, 1.14, 1.12]} />
                       <meshStandardMaterial
-                        color="#4B637D"
+                        color="#647B96"
                         metalness={0.9}
-                        roughness={0.25}
+                        roughness={0.24}
                         wireframe={wireframe}
                         transparent={dimmed}
                         opacity={opacity}
@@ -522,20 +629,20 @@ function SpacecraftStudioScene({
                     <mesh
                       key={ang}
                       rotation={[0, 0, Math.PI / 2]}
-                      position={[0, Math.cos(ang) * 0.6, Math.sin(ang) * 0.6]}
+                      position={[0, Math.cos(ang) * 0.54, Math.sin(ang) * 0.54]}
                     >
-                      <cylinderGeometry args={[0.02, 0.02, 1.72, 8]} />
+                      <cylinderGeometry args={[0.024, 0.024, 1.42, 8]} />
                       <meshStandardMaterial
-                        color="#7D96B2"
+                        color="#94A3B8"
                         metalness={0.9}
-                        roughness={0.24}
+                        roughness={0.22}
                         wireframe={wireframe}
                         transparent={dimmed}
                         opacity={opacity}
                       />
                     </mesh>
                   ))}
-                  {renderLabel(busComp, [0, -0.78, 0.48])}
+                  {renderLabel(busComp, [0, 0.85, 0.52])}
                 </>
               );
             })()}
@@ -551,38 +658,15 @@ function SpacecraftStudioScene({
             {...getPartHandlers(tcsComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(tcsComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(tcsComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
                 <>
-                  {[-0.22, 0.22].map((xPos) => (
-                    <mesh
-                      key={xPos}
-                      castShadow
-                      receiveShadow
-                      rotation={[0, 0, Math.PI / 2]}
-                      position={[xPos, 0, 0]}
-                    >
-                      <cylinderGeometry args={[0.585, 0.585, 0.38, 12]} />
-                      <meshStandardMaterial
-                        color="#DFA43B"
-                        bumpMap={foilBump}
-                        bumpScale={0.028}
-                        metalness={0.92}
-                        roughness={0.2}
-                        wireframe={wireframe}
-                        transparent={dimmed}
-                        opacity={opacity}
-                        emissive={hl.color}
-                        emissiveIntensity={hl.intensity}
-                      />
-                    </mesh>
-                  ))}
-                  <mesh castShadow position={[-0.14, 0, -0.64]}>
-                    <boxGeometry args={[0.84, 0.42, 0.05]} />
+                  <mesh castShadow position={[0, 0, -0.59]}>
+                    <boxGeometry args={[1.05, 0.72, 0.06]} />
                     <meshStandardMaterial
                       color="#E5EFF9"
-                      metalness={0.78}
+                      metalness={0.8}
                       roughness={0.18}
                       wireframe={wireframe}
                       transparent={dimmed}
@@ -590,13 +674,14 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={12} color="#38BDF8" />}
                   </mesh>
-                  {[-0.25, 0, 0.25].map((lx) => (
-                    <mesh key={lx} position={[lx - 0.14, 0, -0.675]}>
-                      <boxGeometry args={[0.14, 0.34, 0.02]} />
+                  {[-0.3, 0, 0.3].map((lx) => (
+                    <mesh key={lx} position={[lx, 0, -0.635]}>
+                      <boxGeometry args={[0.16, 0.56, 0.025]} />
                       <meshStandardMaterial
                         color="#94A3B8"
-                        metalness={0.85}
+                        metalness={0.86}
                         roughness={0.22}
                         wireframe={wireframe}
                         transparent={dimmed}
@@ -604,7 +689,7 @@ function SpacecraftStudioScene({
                       />
                     </mesh>
                   ))}
-                  {renderLabel(tcsComp, [-0.18, -0.45, -0.72])}
+                  {renderLabel(tcsComp, [-0.15, -0.45, -0.68])}
                 </>
               );
             })()}
@@ -620,12 +705,12 @@ function SpacecraftStudioScene({
             {...getPartHandlers(obcComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(obcComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(obcComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[0.15, 0.59, -0.1]}>
+                <group position={[0.15, 0.62, -0.05]}>
                   <mesh castShadow>
-                    <boxGeometry args={[0.56, 0.16, 0.4]} />
+                    <boxGeometry args={[0.58, 0.16, 0.44]} />
                     <meshStandardMaterial
                       color="#1E3A5F"
                       metalness={0.82}
@@ -636,18 +721,12 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={12} color="#38BDF8" />}
                   </mesh>
                   {[-0.18, -0.06, 0.06, 0.18].map((fx) => (
                     <mesh key={fx} position={[fx, 0.095, 0]}>
-                      <boxGeometry args={[0.03, 0.04, 0.34]} />
-                      <meshStandardMaterial
-                        color="#8FA6BF"
-                        metalness={0.88}
-                        roughness={0.2}
-                        wireframe={wireframe}
-                        transparent={dimmed}
-                        opacity={opacity}
-                      />
+                      <boxGeometry args={[0.03, 0.04, 0.36]} />
+                      <meshStandardMaterial color="#8FA6BF" metalness={0.88} roughness={0.2} />
                     </mesh>
                   ))}
                   {renderLabel(obcComp, [0, 0.28, 0])}
@@ -666,12 +745,12 @@ function SpacecraftStudioScene({
             {...getPartHandlers(transponderComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(transponderComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(transponderComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[-0.36, 0.54, 0.26]}>
+                <group position={[-0.38, 0.6, 0.24]}>
                   <mesh castShadow>
-                    <boxGeometry args={[0.38, 0.16, 0.3]} />
+                    <boxGeometry args={[0.38, 0.15, 0.3]} />
                     <meshStandardMaterial
                       color="#274060"
                       metalness={0.84}
@@ -682,13 +761,8 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={12} color="#38BDF8" />}
                   </mesh>
-                  {[-0.08, 0.08].map((rz) => (
-                    <mesh key={rz} position={[0.14, 0.09, rz]}>
-                      <cylinderGeometry args={[0.024, 0.024, 0.06, 10]} />
-                      <meshStandardMaterial color="#F59E0B" metalness={0.92} roughness={0.18} />
-                    </mesh>
-                  ))}
                   {renderLabel(transponderComp, [-0.15, 0.25, 0.1])}
                 </group>
               );
@@ -705,10 +779,10 @@ function SpacecraftStudioScene({
             {...getPartHandlers(lgaComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(lgaComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(lgaComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[-0.22, 0.64, -0.18]}>
+                <group position={[-0.32, 0.72, -0.22]}>
                   <mesh position={[0, 0.12, 0]}>
                     <cylinderGeometry args={[0.04, 0.08, 0.22, 14]} />
                     <meshStandardMaterial
@@ -721,20 +795,12 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={15} color="#38BDF8" />}
                   </mesh>
                   {[-0.14, 0.14].map((zOff) => (
                     <mesh key={zOff} position={[-0.08, 0.26, zOff]} rotation={[0, 0, -0.22]}>
                       <cylinderGeometry args={[0.008, 0.014, 0.44, 8]} />
-                      <meshStandardMaterial
-                        color="#E2E8F0"
-                        metalness={0.9}
-                        roughness={0.2}
-                        wireframe={wireframe}
-                        transparent={dimmed}
-                        opacity={opacity}
-                        emissive={hl.color}
-                        emissiveIntensity={hl.intensity}
-                      />
+                      <meshStandardMaterial color="#E2E8F0" metalness={0.9} roughness={0.2} />
                     </mesh>
                   ))}
                   {renderLabel(lgaComp, [-0.1, 0.56, 0])}
@@ -753,12 +819,12 @@ function SpacecraftStudioScene({
             {...getPartHandlers(batteryComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(batteryComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(batteryComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[-0.28, -0.48, 0.24]}>
+                <group position={[-0.3, -0.58, 0.24]}>
                   <mesh castShadow>
-                    <boxGeometry args={[0.42, 0.24, 0.34]} />
+                    <boxGeometry args={[0.42, 0.22, 0.34]} />
                     <meshStandardMaterial
                       color="#134E4A"
                       metalness={0.78}
@@ -769,13 +835,8 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={12} color="#38BDF8" />}
                   </mesh>
-                  {[-0.11, 0, 0.11].map((cx) => (
-                    <mesh key={cx} position={[cx, -0.11, 0.12]} rotation={[Math.PI / 2, 0, 0]}>
-                      <cylinderGeometry args={[0.04, 0.04, 0.16, 12]} />
-                      <meshStandardMaterial color="#10B981" metalness={0.7} roughness={0.25} />
-                    </mesh>
-                  ))}
                   {renderLabel(batteryComp, [-0.12, -0.35, 0.15])}
                 </group>
               );
@@ -792,12 +853,12 @@ function SpacecraftStudioScene({
             {...getPartHandlers(pduComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(pduComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(pduComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[0.28, -0.48, -0.22]}>
+                <group position={[0.3, -0.58, -0.22]}>
                   <mesh castShadow>
-                    <boxGeometry args={[0.42, 0.24, 0.34]} />
+                    <boxGeometry args={[0.42, 0.22, 0.34]} />
                     <meshStandardMaterial
                       color="#312E81"
                       metalness={0.78}
@@ -808,10 +869,7 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
-                  </mesh>
-                  <mesh position={[0, -0.12, 0]}>
-                    <boxGeometry args={[0.32, 0.03, 0.06]} />
-                    <meshStandardMaterial color="#13AAFF" emissive="#13AAFF" emissiveIntensity={0.45} />
+                    {(isSelected || isHovered) && <Edges threshold={12} color="#38BDF8" />}
                   </mesh>
                   {renderLabel(pduComp, [0.14, -0.35, -0.14])}
                 </group>
@@ -829,20 +887,13 @@ function SpacecraftStudioScene({
             {...getPartHandlers(dishComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(dishComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(dishComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[0.36, -0.12, 0.78]} rotation={[0.42, 0.28, 0]}>
-                  <mesh position={[0, 0.1, -0.22]} rotation={[0.45, 0, 0]}>
+                <group position={[0.36, 0.52, 0.72]} rotation={[-0.36, 0.28, 0]}>
+                  <mesh position={[0, -0.1, -0.22]} rotation={[0.45, 0, 0]}>
                     <cylinderGeometry args={[0.042, 0.055, 0.44, 12]} />
-                    <meshStandardMaterial
-                      color="#8FA6BF"
-                      metalness={0.86}
-                      roughness={0.24}
-                      wireframe={wireframe}
-                      transparent={dimmed}
-                      opacity={opacity}
-                    />
+                    <meshStandardMaterial color="#8FA6BF" metalness={0.86} roughness={0.24} />
                   </mesh>
                   <mesh castShadow rotation={[Math.PI / 2, 0, 0]}>
                     <sphereGeometry args={[0.52, 32, 18, 0, Math.PI * 2, 0, 0.94]} />
@@ -857,6 +908,7 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={18} color="#38BDF8" />}
                   </mesh>
                   {[0, (2 * Math.PI) / 3, (4 * Math.PI) / 3].map((ang) => (
                     <mesh
@@ -869,7 +921,7 @@ function SpacecraftStudioScene({
                     </mesh>
                   ))}
                   <mesh position={[0, 0, 0.38]}>
-                    <sphereGeometry args={[0.052, 16, 16]} />
+                    <sphereGeometry args={[0.05, 16, 16]} />
                     <meshStandardMaterial color="#13AAFF" emissive="#13AAFF" emissiveIntensity={1.1} />
                   </mesh>
                   {renderLabel(dishComp, [0, 0.45, 0.42])}
@@ -888,12 +940,12 @@ function SpacecraftStudioScene({
             {...getPartHandlers(adcsComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(adcsComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(adcsComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[0.98, 0, 0]}>
+                <group position={[0.84, 0, 0]}>
                   <mesh castShadow rotation={[0, 0, Math.PI / 2]}>
-                    <cylinderGeometry args={[0.45, 0.56, 0.28, 16]} />
+                    <cylinderGeometry args={[0.42, 0.52, 0.26, 16]} />
                     <meshStandardMaterial
                       color="#5D7490"
                       metalness={0.88}
@@ -904,14 +956,11 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={15} color="#38BDF8" />}
                   </mesh>
-                  <mesh rotation={[0, 0, Math.PI / 2]} position={[0.145, 0, 0]}>
-                    <cylinderGeometry args={[0.28, 0.28, 0.04, 24]} />
-                    <meshStandardMaterial
-                      color="#051C38"
-                      emissive="#13AAFF"
-                      emissiveIntensity={0.55}
-                    />
+                  <mesh rotation={[0, 0, Math.PI / 2]} position={[0.135, 0, 0]}>
+                    <cylinderGeometry args={[0.26, 0.26, 0.04, 24]} />
+                    <meshStandardMaterial color="#051C38" emissive="#13AAFF" emissiveIntensity={0.55} />
                   </mesh>
                   {renderLabel(adcsComp, [0.22, -0.58, 0])}
                 </group>
@@ -929,10 +978,10 @@ function SpacecraftStudioScene({
             {...getPartHandlers(sensorsComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(sensorsComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(sensorsComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[0.88, 0.34, 0.34]} rotation={[0.4, 0.25, -0.35]}>
+                <group position={[0.78, 0.36, 0.36]} rotation={[0.4, 0.25, -0.35]}>
                   <mesh castShadow>
                     <cylinderGeometry args={[0.13, 0.08, 0.34, 16]} />
                     <meshStandardMaterial
@@ -945,14 +994,11 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={15} color="#38BDF8" />}
                   </mesh>
                   <mesh position={[0, 0.175, 0]}>
                     <cylinderGeometry args={[0.1, 0.1, 0.02, 16]} />
-                    <meshStandardMaterial
-                      color="#0284C7"
-                      emissive="#38BDF8"
-                      emissiveIntensity={0.85}
-                    />
+                    <meshStandardMaterial color="#0284C7" emissive="#38BDF8" emissiveIntensity={0.85} />
                   </mesh>
                   {renderLabel(sensorsComp, [0.15, 0.38, 0.15])}
                 </group>
@@ -970,12 +1016,12 @@ function SpacecraftStudioScene({
             {...getPartHandlers(propComp.id)}
           >
             {(() => {
-              const { dimmed, hl } = getVisualState(propComp);
+              const { isSelected, isHovered, dimmed, hl } = getVisualState(propComp);
               const opacity = dimmed ? 0.22 : 1;
               return (
-                <group position={[-0.96, 0, 0]}>
+                <group position={[-0.84, 0, 0]}>
                   <mesh castShadow rotation={[0, 0, Math.PI / 2]}>
-                    <cylinderGeometry args={[0.3, 0.48, 0.28, 20]} />
+                    <cylinderGeometry args={[0.28, 0.46, 0.26, 20]} />
                     <meshStandardMaterial
                       color="#475569"
                       metalness={0.9}
@@ -986,6 +1032,7 @@ function SpacecraftStudioScene({
                       emissive={hl.color}
                       emissiveIntensity={hl.intensity}
                     />
+                    {(isSelected || isHovered) && <Edges threshold={15} color="#38BDF8" />}
                   </mesh>
                   <mesh
                     geometry={thrusterGeom}
@@ -1004,12 +1051,6 @@ function SpacecraftStudioScene({
                       emissiveIntensity={hl.intensity}
                     />
                   </mesh>
-                  {[-0.36, 0.36].map((ry) => (
-                    <mesh key={ry} position={[-0.08, ry, 0]} rotation={[0, 0, Math.PI / 2]}>
-                      <cylinderGeometry args={[0.032, 0.048, 0.14, 10]} />
-                      <meshStandardMaterial color="#94A3B8" metalness={0.9} roughness={0.2} />
-                    </mesh>
-                  ))}
                   {renderLabel(propComp, [-0.32, 0.56, 0])}
                 </group>
               );
@@ -1022,7 +1063,7 @@ function SpacecraftStudioScene({
           { comp: stbdSolar, side: 1 },
         ].map(({ comp, side }) => {
           if (!comp || !isVisible(comp)) return null;
-          const { dimmed, hl } = getVisualState(comp);
+          const { isSelected, isHovered, dimmed, hl } = getVisualState(comp);
           const opacity = dimmed ? 0.22 : 1;
           return (
             <group
@@ -1033,17 +1074,10 @@ function SpacecraftStudioScene({
               }}
               {...getPartHandlers(comp.id)}
             >
-              <group position={[0, 0, side * 0.64]} rotation={[side * 0.14, 0, 0]}>
+              <group position={[0, 0, side * 0.58]} rotation={[side * 0.14, 0, 0]}>
                 <mesh position={[0, 0, side * 0.34]} rotation={[Math.PI / 2, 0, 0]}>
                   <cylinderGeometry args={[0.042, 0.056, 0.76, 12]} />
-                  <meshStandardMaterial
-                    color="#8FA5BD"
-                    metalness={0.88}
-                    roughness={0.24}
-                    wireframe={wireframe}
-                    transparent={dimmed}
-                    opacity={opacity}
-                  />
+                  <meshStandardMaterial color="#8FA5BD" metalness={0.88} roughness={0.24} />
                 </mesh>
                 {[1.22, 2.34].map((dist) => (
                   <group key={dist} position={[0, 0, side * dist]}>
@@ -1060,13 +1094,8 @@ function SpacecraftStudioScene({
                         emissive={hl.intensity > 0 ? hl.color : '#0B2E66'}
                         emissiveIntensity={hl.intensity > 0 ? hl.intensity : 0.22}
                       />
+                      {(isSelected || isHovered) && <Edges threshold={12} color="#38BDF8" />}
                     </mesh>
-                    {[-0.55, 0.55].map((rx) => (
-                      <mesh key={rx} position={[rx, 0, 0]}>
-                        <boxGeometry args={[0.03, 0.05, 1.04]} />
-                        <meshStandardMaterial color="#94A3B8" metalness={0.88} roughness={0.22} />
-                      </mesh>
-                    ))}
                   </group>
                 ))}
                 {renderLabel(comp, [0, 0.38, side * 1.75])}
@@ -1108,9 +1137,6 @@ export function DigitalTwinViewport({
   resetSignal,
   onSelectComponent,
   onChangeMode,
-  onChangeExplodeFactor,
-  onToggleLabels,
-  onToggleIsolateSelected,
   onResetWorkspace,
 }: DigitalTwinViewportProps) {
   const [webglReady] = useState(() => isWebGLAvailable());
@@ -1123,6 +1149,7 @@ export function DigitalTwinViewport({
   const [autoRotate, setAutoRotate] = useState(false);
   const [dragMode, setDragMode] = useState<'rotate' | 'pan'>('rotate');
   const [activePreset, setActivePreset] = useState<CameraPresetKey>('reset');
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false);
   const [cameraCmd, setCameraCmd] = useState<{
     id: number;
     pos: [number, number, number];
@@ -1137,8 +1164,8 @@ export function DigitalTwinViewport({
 
   useEffect(() => {
     setLoadProgress(25);
-    const t1 = window.setTimeout(() => setLoadProgress(72), 90);
-    const t2 = window.setTimeout(() => setLoadProgress(100), 210);
+    const t1 = window.setTimeout(() => setLoadProgress(72), 80);
+    const t2 = window.setTimeout(() => setLoadProgress(100), 190);
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
@@ -1164,6 +1191,7 @@ export function DigitalTwinViewport({
 
   const triggerPreset = (key: CameraPresetKey) => {
     setActivePreset(key);
+    setCameraMenuOpen(false);
     const base = CAMERA_PRESETS[key].pos;
     const distScale = operatingMode === 'exploded' && key === 'fit' ? 1.25 : 1;
     setCameraCmd({
@@ -1186,7 +1214,7 @@ export function DigitalTwinViewport({
 
   const handleExportGlb = () => {
     if (!spacecraftRootRef.current) return;
-    setExportStatus('Serializing GLB...');
+    setExportStatus('Exporting...');
     const exporter = new GLTFExporter();
     exporter.parse(
       spacecraftRootRef.current,
@@ -1199,86 +1227,176 @@ export function DigitalTwinViewport({
           link.download = `${model.id}-reference.glb`;
           link.click();
           URL.revokeObjectURL(url);
-          setExportStatus('GLB downloaded');
-          window.setTimeout(() => setExportStatus(null), 2200);
+          setExportStatus('GLB Ready');
+          window.setTimeout(() => setExportStatus(null), 2000);
         }
       },
       () => {
-        setExportStatus('GLB export failed');
-        window.setTimeout(() => setExportStatus(null), 2500);
+        setExportStatus('Export Failed');
+        window.setTimeout(() => setExportStatus(null), 2000);
       },
       { binary: true }
     );
   };
 
-  const selectedComp = components.find((c) => c.id === selectedComponentId) ?? null;
-
   return (
     <div
       ref={containerRef}
-      className="sg-glass-panel relative flex h-full min-h-[500px] flex-col justify-between overflow-hidden rounded-2xl p-3 lg:min-h-[560px]"
+      className="sg-glass-panel relative flex h-full min-h-[480px] flex-col overflow-hidden rounded-2xl border border-[#153E63]/80 bg-[#020611] lg:min-h-[540px]"
     >
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="3D operating modes">
-          {MODE_LABELS.map((mode) => (
-            <button
-              key={mode.id}
-              type="button"
-              role="tab"
-              aria-selected={operatingMode === mode.id}
-              onClick={() => onChangeMode(mode.id)}
-              className={`rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
-                operatingMode === mode.id
-                  ? 'border-[#13AAFF] bg-[#0755DB] text-[#EEF6FF]'
-                  : 'border-[#153E63] bg-[#061326]/90 text-[#91A9C1] hover:border-[#13AAFF]/60 hover:text-[#EEF6FF]'
-              }`}
-            >
-              {mode.label}
-            </button>
-          ))}
-        </div>
+      <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-3">
+        <div className="pointer-events-auto relative flex items-center gap-1 rounded-xl border border-[#153E63]/85 bg-[#041024]/90 p-1 shadow-[0_8px_28px_rgba(2,7,19,0.75)] backdrop-blur-md">
+          <button
+            type="button"
+            onClick={() => setDragMode((m) => (m === 'rotate' ? 'pan' : 'rotate'))}
+            title={dragMode === 'rotate' ? 'Selection & Orbit Mode (click to toggle Pan)' : 'Pan Drag Active'}
+            aria-label="Toggle select or pan mode"
+            className={`rounded-lg p-1.5 transition ${
+              dragMode === 'rotate'
+                ? 'bg-[#0755DB] text-[#EEF6FF]'
+                : 'text-[#7AD6FF] hover:bg-[#071D38]'
+            }`}
+          >
+            <MousePointer2 className="h-4 w-4" aria-hidden="true" />
+          </button>
 
-        <div className="flex flex-wrap items-center gap-1">
-          {(Object.keys(CAMERA_PRESETS) as CameraPresetKey[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => triggerPreset(key)}
-              className={`rounded-md border px-2 py-0.5 text-[10px] font-medium transition ${
-                activePreset === key
-                  ? 'border-[#13AAFF]/70 bg-[#0B2A52] text-[#7AD6FF]'
-                  : 'border-[#153E63]/80 bg-[#040E1F] text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]'
-              }`}
-            >
-              {CAMERA_PRESETS[key].label}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={() => setAutoRotate((p) => !p)}
+            disabled={reducedMotion}
+            title="Toggle spacecraft orbital rotation"
+            aria-label="Toggle spacecraft rotation"
+            className={`rounded-lg p-1.5 transition ${
+              autoRotate && !reducedMotion
+                ? 'bg-[#0755DB] text-[#EEF6FF]'
+                : 'text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]'
+            }`}
+          >
+            <RotateCw className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setZoomCmd({ id: Date.now() + Math.random(), delta: -0.9 })}
+            title="Zoom in"
+            aria-label="Zoom in"
+            className="rounded-lg p-1.5 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
+          >
+            <ZoomIn className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setZoomCmd({ id: Date.now() + Math.random(), delta: 0.9 })}
+            title="Zoom out"
+            aria-label="Zoom out"
+            className="rounded-lg p-1.5 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
+          >
+            <ZoomOut className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChangeMode(operatingMode === 'exploded' ? 'standard' : 'exploded')
+            }
+            title="Toggle Exploded View"
+            aria-label="Toggle Exploded View"
+            className={`rounded-lg p-1.5 transition ${
+              operatingMode === 'exploded'
+                ? 'bg-[#0755DB] text-[#EEF6FF]'
+                : 'text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]'
+            }`}
+          >
+            <Box className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChangeMode(operatingMode === 'isolation' ? 'standard' : 'isolation')
+            }
+            title="Isolate Selected Component"
+            aria-label="Isolate Selected Component"
+            className={`rounded-lg p-1.5 transition ${
+              isolatedId !== null || operatingMode === 'isolation'
+                ? 'bg-[#0755DB] text-[#EEF6FF]'
+                : 'text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]'
+            }`}
+          >
+            <Focus className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCameraMenuOpen((o) => !o)}
+            title="Camera View Presets"
+            aria-label="Camera View Presets"
+            className={`rounded-lg p-1.5 transition ${
+              cameraMenuOpen
+                ? 'bg-[#07264D] text-[#7AD6FF]'
+                : 'text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]'
+            }`}
+          >
+            <Camera className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              onChangeMode(operatingMode === 'wireframe' ? 'standard' : 'wireframe')
+            }
+            title="Toggle Wireframe Mode"
+            aria-label="Toggle Wireframe Mode"
+            className={`rounded-lg p-1.5 transition ${
+              operatingMode === 'wireframe'
+                ? 'bg-[#0755DB] text-[#EEF6FF]'
+                : 'text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]'
+            }`}
+          >
+            <Grid className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            title="Toggle Fullscreen Viewport"
+            aria-label="Toggle Fullscreen Viewport"
+            className="rounded-lg p-1.5 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
+          >
+            {isFullscreen ? (
+              <Minimize2 className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Maximize2 className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
+          {cameraMenuOpen && (
+            <div className="absolute right-0 top-11 z-30 flex flex-wrap gap-1 rounded-xl border border-[#153E63] bg-[#040E1F]/95 p-1.5 shadow-xl backdrop-blur-md">
+              {(Object.keys(CAMERA_PRESETS) as CameraPresetKey[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => triggerPreset(key)}
+                  className={`rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
+                    activePreset === key
+                      ? 'bg-[#0755DB] text-[#EEF6FF]'
+                      : 'text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]'
+                  }`}
+                >
+                  {CAMERA_PRESETS[key].label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="relative my-2 flex-1 min-h-[420px] overflow-hidden rounded-xl border border-[#153E63]/70 bg-[#020611]">
-        {selectedComp && (
-          <div className="pointer-events-none absolute left-3 top-3 z-20 rounded-xl border border-[#13AAFF]/45 bg-[#040E1F]/88 px-3 py-1.5 backdrop-blur-md">
-            <p className="font-mono text-[9px] uppercase tracking-wider text-[#7AD6FF]">
-              Selected · {selectedComp.subsystem}
-            </p>
-            <p className="text-xs font-bold text-[#EEF6FF]">{selectedComp.name}</p>
-          </div>
-        )}
-
-        {activeSubsystem && operatingMode === 'subsystem' && (
-          <div className="pointer-events-none absolute right-3 top-3 z-20 rounded-xl border border-[#38BDF8]/45 bg-[#040E1F]/88 px-3 py-1.5 backdrop-blur-md">
-            <p className="flex items-center gap-1.5 text-[10px] font-semibold text-[#7AD6FF]">
-              <Layers className="h-3 w-3" aria-hidden="true" />
-              <span>Subsystem Focus: {activeSubsystem}</span>
-            </p>
-          </div>
-        )}
-
+      <div className="relative flex-1 min-h-[480px] w-full">
         {loadProgress < 100 && (
           <div className="absolute inset-0 z-30 flex flex-col items-center justify-center gap-2 bg-[#020611]/90 backdrop-blur-sm">
             <p className="font-mono text-xs text-[#7AD6FF]">
-              Initializing Spacecraft Mesh Geometry ({loadProgress}%)
+              Initializing Spacecraft Digital Twin ({loadProgress}%)
             </p>
             <div className="h-1.5 w-48 overflow-hidden rounded-full bg-[#0B2240]">
               <div
@@ -1293,7 +1411,7 @@ export function DigitalTwinViewport({
           <Canvas
             shadows
             dpr={[1, 1.5]}
-            camera={{ position: [4.7, 2.35, 5.1], fov: 39 }}
+            camera={{ position: [4.3, 2.0, 4.9], fov: 38 }}
             gl={{ antialias: true, alpha: false, powerPreference: 'default' }}
             onPointerMissed={() => onSelectComponent(null)}
             onCreated={({ gl }) => {
@@ -1327,192 +1445,53 @@ export function DigitalTwinViewport({
             />
           </Canvas>
         ) : (
-          <div className="flex h-full min-h-[420px] flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#91A9C1]">
+          <div className="flex h-full min-h-[480px] flex-col items-center justify-center gap-2 p-6 text-center text-xs text-[#91A9C1]">
             <Box className="h-9 w-9 text-[#13AAFF]" aria-hidden="true" />
             <p className="font-semibold text-[#EEF6FF]">WebGL Studio Unavailable</p>
             <p>
-              Use the Spacecraft Explorer and Component Inspector panels to examine subsystems, telemetry, and anomalies.
+              Use the Spacecraft Explorer and Component Details panels to inspect subsystems and telemetry.
             </p>
           </div>
         )}
-
-        <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-[#153E63]/85 bg-[#040E1F]/90 p-1 backdrop-blur-md">
-            <button
-              type="button"
-              onClick={() => setAutoRotate((prev) => !prev)}
-              disabled={reducedMotion}
-              title="Toggle orbital spin rotation"
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                autoRotate && !reducedMotion
-                  ? 'bg-[#0755DB] text-[#EEF6FF]'
-                  : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-              }`}
-            >
-              <RotateCw className="h-3 w-3" aria-hidden="true" />
-              <span>Rotate</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setDragMode((m) => (m === 'rotate' ? 'pan' : 'rotate'))}
-              title="Switch primary mouse button between Orbit Rotate and Pan"
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                dragMode === 'pan'
-                  ? 'bg-[#0B2D58] text-[#7AD6FF]'
-                  : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-              }`}
-            >
-              <Move className="h-3 w-3" aria-hidden="true" />
-              <span>{dragMode === 'pan' ? 'Pan Drag' : 'Orbit Drag'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setZoomCmd({ id: Date.now() + Math.random(), delta: -0.9 })}
-              title="Zoom in"
-              aria-label="Zoom in"
-              className="rounded-lg p-1 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
-            >
-              <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setZoomCmd({ id: Date.now() + Math.random(), delta: 0.9 })}
-              title="Zoom out"
-              aria-label="Zoom out"
-              className="rounded-lg p-1 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
-            >
-              <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onChangeMode(operatingMode === 'exploded' ? 'standard' : 'exploded')
-              }
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                operatingMode === 'exploded'
-                  ? 'bg-[#0755DB] text-[#EEF6FF]'
-                  : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-              }`}
-            >
-              <Box className="h-3 w-3" aria-hidden="true" />
-              <span>Exploded</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleIsolateSelected}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                isolatedId !== null || operatingMode === 'isolation'
-                  ? 'bg-[#0755DB] text-[#EEF6FF]'
-                  : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-              }`}
-            >
-              <Focus className="h-3 w-3" aria-hidden="true" />
-              <span>Isolate</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                onChangeMode(operatingMode === 'wireframe' ? 'standard' : 'wireframe')
-              }
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                operatingMode === 'wireframe'
-                  ? 'bg-[#0755DB] text-[#EEF6FF]'
-                  : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-              }`}
-            >
-              <Grid className="h-3 w-3" aria-hidden="true" />
-              <span>Wireframe</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleLabels}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition ${
-                showLabels ? 'bg-[#0B2D58] text-[#7AD6FF]' : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-              }`}
-            >
-              <Tag className="h-3 w-3" aria-hidden="true" />
-              <span>Labels</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onResetWorkspace}
-              title="Reset workspace camera and operating modes"
-              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold text-[#91A9C1] hover:text-[#EEF6FF]"
-            >
-              <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              <span>Reset</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              title="Toggle fullscreen viewport"
-              aria-label="Toggle fullscreen viewport"
-              className="rounded-lg p-1 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
-            >
-              {isFullscreen ? (
-                <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-xl border border-[#153E63]/85 bg-[#040E1F]/90 px-2.5 py-1 text-[10px] backdrop-blur-md">
-            <label className="flex items-center gap-2 text-[#91A9C1]">
-              <span>Explode</span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={operatingMode === 'exploded' ? Math.max(0.7, explodeFactor) : explodeFactor}
-                onChange={(e) => {
-                  const val = Number(e.target.value);
-                  onChangeExplodeFactor(val);
-                  if (val > 0 && operatingMode === 'standard') {
-                    onChangeMode('exploded');
-                  } else if (val === 0 && operatingMode === 'exploded') {
-                    onChangeMode('standard');
-                  }
-                }}
-                aria-label="Exploded view separation"
-                className="w-20 accent-[#13AAFF]"
-              />
-              <span className="w-7 font-mono text-[#7AD6FF]">
-                {Math.round(
-                  (operatingMode === 'exploded' ? Math.max(0.7, explodeFactor) : explodeFactor) *
-                    100
-                )}
-                %
-              </span>
-            </label>
-
-            <button
-              type="button"
-              onClick={handleExportGlb}
-              className="inline-flex items-center gap-1 border-l border-[#153E63] pl-2 font-semibold text-[#7AD6FF] hover:underline"
-            >
-              <Download className="h-3 w-3" aria-hidden="true" />
-              <span>{exportStatus ?? 'Export .GLB'}</span>
-            </button>
-          </div>
-        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#91A9C1]">
-        <span>
-          Left-drag: {dragMode === 'rotate' ? 'Orbit' : 'Pan'} · Right-drag: Pan · Scroll: Zoom · Click empty space to clear selection
-        </span>
-        <span className="font-mono text-[#7AD6FF]">{model.shortLabel} · v{model.version}</span>
+      <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1 rounded-xl border border-[#153E63]/75 bg-[#040E1F]/80 px-2 py-1 text-[10px] backdrop-blur-md">
+          {(Object.keys(CAMERA_PRESETS) as CameraPresetKey[]).map((key) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => triggerPreset(key)}
+              className={`rounded px-1.5 py-0.5 font-medium transition ${
+                activePreset === key
+                  ? 'bg-[#0755DB] text-[#EEF6FF]'
+                  : 'text-[#91A9C1] hover:text-[#EEF6FF]'
+              }`}
+            >
+              {CAMERA_PRESETS[key].label}
+            </button>
+          ))}
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-[#153E63]/75 bg-[#040E1F]/80 px-2.5 py-1 text-[10px] backdrop-blur-md">
+          <button
+            type="button"
+            onClick={onResetWorkspace}
+            className="inline-flex items-center gap-1 text-[#91A9C1] hover:text-[#EEF6FF]"
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            <span>Reset Camera</span>
+          </button>
+          <span className="text-[#153E63]">|</span>
+          <button
+            type="button"
+            onClick={handleExportGlb}
+            className="inline-flex items-center gap-1 font-semibold text-[#7AD6FF] hover:underline"
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            <span>{exportStatus ?? 'Export .GLB'}</span>
+          </button>
+        </div>
       </div>
     </div>
   );

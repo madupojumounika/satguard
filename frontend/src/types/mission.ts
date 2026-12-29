@@ -1,6 +1,7 @@
 export type DataClassification =
   | 'REAL_PUBLIC_DATA'
   | 'HISTORICAL_REAL_DATA'
+  | 'OPERATOR_SUPPLIED_ORBIT_DATA'
   | 'DERIVED_DATA'
   | 'SIMULATED_DATA'
   | 'AI_ESTIMATE'

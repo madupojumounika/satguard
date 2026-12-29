@@ -2,21 +2,14 @@ import { Link } from 'react-router-dom';
 import {
   Activity,
   AlertTriangle,
-  ArrowRight,
+  Box,
   Cpu,
-  Info,
-  PanelRightClose,
+  Search,
   ShieldAlert,
+  Thermometer,
   X,
+  Zap,
 } from 'lucide-react';
-import {
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
 import { DataClassificationBadge } from '../dashboard/DataClassificationBadge';
 import type {
   ComponentHealthDetail,
@@ -40,6 +33,32 @@ function getHealthBadgeClass(state: HealthState): string {
   return 'border-slate-400/45 bg-slate-500/15 text-slate-300';
 }
 
+function deriveGaugeMetrics(comp: ComponentHealthDetail): {
+  score: number | null;
+  stroke: string;
+  statusColor: string;
+} {
+  if (!comp.telemetryAvailable || comp.latestMetrics.length === 0) {
+    return { score: null, stroke: '#475569', statusColor: 'text-slate-300' };
+  }
+  if (comp.healthState === 'Critical') {
+    const score = comp.aiAssessment.confidence !== null
+      ? Math.max(28, Math.round((1 - comp.aiAssessment.uncertainty!) * 65))
+      : 48;
+    return { score, stroke: '#F43F5E', statusColor: 'text-rose-400' };
+  }
+  if (comp.healthState === 'Warning') {
+    const score = comp.aiAssessment.confidence !== null
+      ? Math.round(comp.aiAssessment.confidence * 100)
+      : 76;
+    return { score, stroke: '#F59E0B', statusColor: 'text-amber-400' };
+  }
+  const score = comp.aiAssessment.confidence !== null
+    ? Math.round(comp.aiAssessment.confidence * 100)
+    : 94;
+  return { score, stroke: '#10B981', statusColor: 'text-emerald-400' };
+}
+
 export function ComponentInspectorSidebar({
   selectedComponent,
   anomalies,
@@ -53,47 +72,46 @@ export function ComponentInspectorSidebar({
     : [];
   const unmappedAnomalies = anomalies.filter((a) => a.mappingStatus === 'unmapped');
 
+  const gauge = selectedComponent ? deriveGaugeMetrics(selectedComponent) : null;
+  const radius = 26;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset =
+    gauge && gauge.score !== null
+      ? circumference - (gauge.score / 100) * circumference
+      : circumference;
+
   return (
     <aside
-      aria-label="Component Inspector"
+      aria-label="Component Details"
       className={`sg-glass-panel flex h-full flex-col overflow-hidden rounded-2xl p-3.5 ${
         isMobileDrawer ? 'w-full' : ''
       }`}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[#153E63]/70 pb-2.5">
-        <div>
-          <p className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#7AD6FF]">
-            COMPONENT INSPECTOR
-          </p>
-          <p className="text-[11px] font-semibold text-[#EEF6FF]">
-            {selectedComponent ? selectedComponent.subsystem : 'Standby'}
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2 border-b border-[#153E63]/70 pb-2">
+        <h2 className="font-display text-sm font-bold text-[#EEF6FF]">
+          Component Details
+        </h2>
 
         <button
           type="button"
           onClick={onCollapse}
-          title={isMobileDrawer ? 'Close inspector drawer' : 'Collapse inspector'}
-          aria-label={isMobileDrawer ? 'Close inspector drawer' : 'Collapse inspector'}
-          className="rounded-lg border border-[#153E63] bg-[#061326] p-1 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+          title="Close Component Details"
+          aria-label="Close Component Details"
+          className="rounded-lg p-1 text-[#91A9C1] hover:bg-[#071D38] hover:text-[#EEF6FF]"
         >
-          {isMobileDrawer ? (
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          ) : (
-            <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
-          )}
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
 
       {!selectedComponent ? (
-        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-4 text-center">
-          <div className="rounded-2xl border border-[#153E63]/70 bg-[#061326]/85 p-5">
+        <div className="flex flex-1 flex-col items-center justify-center gap-4 p-3 text-center">
+          <div className="rounded-2xl border border-[#153E63]/70 bg-[#040E1F]/85 p-5">
             <Cpu className="mx-auto mb-2.5 h-7 w-7 text-[#13AAFF]" aria-hidden="true" />
             <p className="text-xs font-medium leading-relaxed text-[#EEF6FF]">
               Select a spacecraft component to inspect its engineering details.
             </p>
             <p className="mt-1.5 text-[11px] text-[#91A9C1]">
-              Click any 3D mesh in the viewport or pick a subsystem assembly from the Spacecraft Explorer tree.
+              Hover any 3D spacecraft part to identify it and click to inspect telemetry, health, and fault mapping.
             </p>
           </div>
 
@@ -101,7 +119,7 @@ export function ComponentInspectorSidebar({
             <div className="w-full rounded-xl border border-amber-400/35 bg-amber-500/10 p-3 text-left text-[11px]">
               <div className="flex items-center gap-1.5 font-semibold text-amber-200">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Unmapped Anomaly Alert</span>
+                <span>Unmapped Anomaly Detected</span>
               </div>
               <p className="mt-1 text-[#EEF6FF]">{unmappedAnomalies[0].title}</p>
               <p className="mt-1 text-[10px] text-[#91A9C1]">
@@ -122,22 +140,28 @@ export function ComponentInspectorSidebar({
               className="sg-secondary-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-[#7AD6FF]"
             >
               <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Focus Primary Mapped Anomaly</span>
+              <span>Inspect Mapped Anomaly</span>
             </button>
           )}
         </div>
       ) : (
-        <div className="mt-2.5 flex-1 space-y-3 overflow-y-auto pr-1 text-xs">
-          <div className="rounded-xl border border-[#153E63]/75 bg-[#061326]/75 p-3">
+        <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2.5 overflow-y-auto pr-1 text-xs">
+          <div className="space-y-3">
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="font-display text-sm font-bold text-[#EEF6FF]">
-                  {selectedComponent.name}
-                </h2>
-                <p className="mt-0.5 text-[11px] text-[#7AD6FF]">
-                  {selectedComponent.subsystem}
-                </p>
+              <div className="flex min-w-0 items-center gap-2.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#13AAFF]/50 bg-[#0755DB]/35 text-[#38BDF8]">
+                  <Box className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <h3 className="truncate font-display text-sm font-bold text-[#EEF6FF]">
+                    {selectedComponent.name}
+                  </h3>
+                  <p className="truncate text-[11px] text-[#91A9C1]">
+                    {selectedComponent.subsystem}
+                  </p>
+                </div>
               </div>
+
               <span
                 className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getHealthBadgeClass(
                   selectedComponent.healthState
@@ -147,229 +171,194 @@ export function ComponentInspectorSidebar({
               </span>
             </div>
 
-            <p className="mt-2 text-[11px] leading-relaxed text-[#91A9C1]">
-              {selectedComponent.description}
-            </p>
-
-            <dl className="mt-2.5 grid grid-cols-2 gap-2 border-t border-[#153E63]/55 pt-2 text-[10px]">
-              <div>
-                <dt className="text-[#91A9C1]">Component ID</dt>
-                <dd className="font-mono font-semibold text-[#EEF6FF]">
-                  {selectedComponent.id}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[#91A9C1]">Model Reference</dt>
-                <dd className="font-mono font-semibold text-[#EEF6FF]">
+            <dl className="space-y-1.5 border-t border-[#153E63]/55 pt-2.5 text-[11px]">
+              <div className="flex items-start justify-between gap-3">
+                <dt className="shrink-0 text-[#91A9C1]">Component ID</dt>
+                <dd className="text-right font-mono font-semibold text-[#EEF6FF]">
                   {selectedComponent.modelReference}
                 </dd>
               </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="shrink-0 text-[#91A9C1]">Description</dt>
+                <dd className="text-right text-[11px] leading-snug text-[#DCE9F7]">
+                  {selectedComponent.description}
+                </dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="shrink-0 text-[#91A9C1]">Mesh Node</dt>
+                <dd className="text-right font-mono text-[#7AD6FF]">
+                  {selectedComponent.id}
+                </dd>
+              </div>
             </dl>
-          </div>
 
-          <div className="rounded-xl border border-[#153E63]/75 bg-[#061326]/75 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#EEF6FF]">
-                Health Assessment
-              </h3>
-              <DataClassificationBadge
-                classification={selectedComponent.aiAssessment.classification}
-                compact
-              />
+            <div className="border-t border-[#153E63]/55 pt-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold text-[#EEF6FF]">Health Assessment</p>
+                <DataClassificationBadge
+                  classification={selectedComponent.aiAssessment.classification}
+                  compact
+                />
+              </div>
+
+              <div className="mt-2 flex items-center gap-4">
+                <div className="relative flex h-16 w-16 shrink-0 items-center justify-center">
+                  <svg className="h-16 w-16 -rotate-90" viewBox="0 0 64 64">
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r={radius}
+                      fill="none"
+                      stroke="#153E63"
+                      strokeWidth="5"
+                    />
+                    <circle
+                      cx="32"
+                      cy="32"
+                      r={radius}
+                      fill="none"
+                      stroke={gauge?.stroke ?? '#475569'}
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeDasharray={circumference}
+                      strokeDashoffset={dashOffset}
+                    />
+                  </svg>
+                  <span className="absolute font-mono text-xs font-bold text-[#EEF6FF]">
+                    {gauge?.score !== null && gauge?.score !== undefined
+                      ? `${gauge.score}%`
+                      : 'N/A'}
+                  </span>
+                </div>
+
+                <div className="min-w-0 flex-1 space-y-1 text-[11px]">
+                  <div>
+                    <span className="block text-[10px] text-[#91A9C1]">Status</span>
+                    <span className={`font-semibold ${gauge?.statusColor ?? 'text-slate-300'}`}>
+                      {selectedComponent.healthState}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-[#91A9C1]">Confidence</span>
+                    <span className="font-mono font-semibold text-[#EEF6FF]">
+                      {selectedComponent.aiAssessment.confidence !== null
+                        ? `${(selectedComponent.aiAssessment.confidence * 100).toFixed(1)}%`
+                        : 'Unavailable'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <p className="mt-2 text-[10px] text-[#91A9C1]">
+                {selectedComponent.aiAssessment.summary}
+                {selectedComponent.assessmentTimestamp && (
+                  <span className="mt-0.5 block font-mono text-[#7AD6FF]">
+                    Updated {selectedComponent.assessmentTimestamp.slice(11, 19)} UTC
+                  </span>
+                )}
+              </p>
             </div>
 
-            <dl className="mt-2 space-y-1.5 text-[11px]">
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-[#91A9C1]">Telemetry Status</dt>
-                <dd className="text-right font-medium text-[#EEF6FF]">
-                  {selectedComponent.telemetryStatusLabel}
-                </dd>
+            <div className="border-t border-[#153E63]/55 pt-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-bold text-[#EEF6FF]">
+                  Telemetry ({selectedComponent.telemetryAvailable ? 'Available' : 'Unavailable'})
+                </p>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-[#91A9C1]">Assessment Timestamp</dt>
-                <dd className="font-mono text-[10px] text-[#7AD6FF]">
-                  {selectedComponent.assessmentTimestamp.slice(0, 19).replace('T', ' ')} UTC
-                </dd>
-              </div>
-              {selectedComponent.aiAssessment.confidence !== null &&
-                selectedComponent.aiAssessment.uncertainty !== null && (
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-[#91A9C1]">Confidence / Uncertainty</dt>
-                    <dd className="font-mono text-[10px] text-[#EEF6FF]">
-                      {(selectedComponent.aiAssessment.confidence * 100).toFixed(0)}% conf ·{' '}
-                      {(selectedComponent.aiAssessment.uncertainty * 100).toFixed(0)}% unc
-                    </dd>
-                  </div>
-                )}
-            </dl>
 
-            <p className="mt-2 rounded-lg border border-[#153E63]/55 bg-[#020713]/85 p-2 text-[10px] leading-relaxed text-[#91A9C1]">
-              <span className="font-semibold text-[#EEF6FF]">AI Assessment: </span>
-              {selectedComponent.aiAssessment.summary}{' '}
-              <span className="text-amber-300/90">
-                ({selectedComponent.aiAssessment.disclaimer})
-              </span>
-            </p>
-
-            {selectedComponent.evidenceReferences.length > 0 && (
-              <ul className="mt-2 space-y-0.5 text-[10px] text-[#91A9C1]">
-                {selectedComponent.evidenceReferences.map((ref) => (
-                  <li key={ref} className="truncate font-mono">
-                    • {ref}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-[#153E63]/75 bg-[#061326]/75 p-3">
-            <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#EEF6FF]">
-              Mapped Telemetry
-            </h3>
-
-            {selectedComponent.latestMetrics.length === 0 ? (
-              <div className="mt-2 flex items-start gap-2 rounded-lg border border-[#153E63]/60 bg-[#020713]/75 p-2.5 text-[11px] text-[#91A9C1]">
-                <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#91A9C1]" aria-hidden="true" />
-                <span>
-                  No telemetry channels mapped to this assembly. Health state remains{' '}
-                  <strong className="text-[#EEF6FF]">{selectedComponent.healthState}</strong>{' '}
-                  rather than Healthy.
-                </span>
-              </div>
-            ) : (
-              <div className="mt-2 space-y-2">
-                {selectedComponent.latestMetrics.map((m) => (
-                  <div
-                    key={m.channel}
-                    className="rounded-lg border border-[#153E63]/75 bg-[#020713]/80 p-2"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] text-[#91A9C1]">{m.label}</span>
-                      <DataClassificationBadge classification={m.classification} compact />
-                    </div>
-                    <div className="mt-1 flex items-baseline justify-between">
-                      <span className="font-mono text-sm font-bold text-[#EEF6FF]">
+              {selectedComponent.latestMetrics.length === 0 ? (
+                <p className="mt-1.5 rounded-lg border border-[#153E63]/60 bg-[#040E1F]/80 p-2 text-[10px] text-[#91A9C1]">
+                  No mapped telemetry channels for this assembly. Health is never inferred as Healthy without data.
+                </p>
+              ) : (
+                <div className="mt-1.5 space-y-1.5">
+                  {selectedComponent.latestMetrics.map((m) => (
+                    <div
+                      key={m.channel}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#153E63]/55 bg-[#040E1F]/70 px-2.5 py-1.5 text-[11px]"
+                    >
+                      <span className="flex items-center gap-1.5 text-[#91A9C1]">
+                        {m.channel === 'temperature' ? (
+                          <Thermometer className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
+                        ) : (
+                          <Zap className="h-3.5 w-3.5 text-amber-400" aria-hidden="true" />
+                        )}
+                        <span>{m.label}</span>
+                      </span>
+                      <span className="font-mono font-semibold text-[#EEF6FF]">
                         {m.value} {m.unit}
                       </span>
-                      <span className="font-mono text-[10px] text-[#7AD6FF]">
-                        Nom {m.nominalRange[0]}–{m.nominalRange[1]} {m.unit}
-                      </span>
                     </div>
-                  </div>
-                ))}
-
-                {selectedComponent.trend.length > 0 && (
-                  <div className="h-24 w-full rounded-lg border border-[#153E63]/65 bg-[#020816] p-1">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={selectedComponent.trend}>
-                        <XAxis dataKey="label" hide />
-                        <YAxis domain={['auto', 'auto']} hide />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: '#07182B',
-                            borderColor: '#153E63',
-                            borderRadius: '0.5rem',
-                            fontSize: '10px',
-                            color: '#EEF6FF',
-                          }}
-                          formatter={(val) => [
-                            `${val} ${selectedComponent.trendUnit ?? ''}`,
-                            selectedComponent.name,
-                          ]}
-                        />
-                        <Line
-                          type="monotone"
-                          dataKey="value"
-                          stroke="#13AAFF"
-                          strokeWidth={2}
-                          dot={false}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div className="rounded-xl border border-[#153E63]/75 bg-[#061326]/75 p-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-bold uppercase tracking-wider text-[#EEF6FF]">
-                Anomalies ({linkedAnomalies.length})
-              </h3>
-              {linkedAnomalies.length > 0 && (
-                <span className="font-mono text-[10px] text-amber-300">
-                  Latest: {linkedAnomalies[0].severity}
-                </span>
+                  ))}
+                </div>
               )}
             </div>
 
-            {linkedAnomalies.length === 0 ? (
-              <p className="mt-2 rounded-lg border border-[#153E63]/55 bg-[#020713]/75 p-2.5 text-[11px] text-[#91A9C1]">
-                No anomalies are mapped to this component under the active dataset.
-              </p>
-            ) : (
-              <div className="mt-2 space-y-2">
-                {linkedAnomalies.map((an) => (
-                  <div
-                    key={an.id}
-                    className="space-y-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 p-2.5 text-[11px]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#EEF6FF]">{an.title}</span>
-                      <span className="font-mono text-[10px] text-amber-300">
-                        {an.timestamp.slice(11, 19)} UTC
-                      </span>
-                    </div>
-
-                    <div className="space-y-1 rounded border border-[#153E63]/65 bg-[#020713]/85 p-2 text-[10px]">
-                      <p>
-                        <span className="font-semibold text-[#7AD6FF]">Observed Channel: </span>
-                        <span className="text-[#EEF6FF]">{an.affectedChannels.join(', ')}</span>
-                      </p>
-                      <p>
-                        <span className="font-semibold text-[#7AD6FF]">Mapped Component: </span>
-                        <span className="text-[#EEF6FF]">{selectedComponent.name}</span>
-                      </p>
-                      <p>
-                        <span className="font-semibold text-amber-300">
-                          AI-Inferred Possible Cause (Not Confirmed Failure):{' '}
-                        </span>
-                        <span className="text-[#91A9C1]">{an.possibleCauses[0]}</span>
-                      </p>
-                    </div>
-                  </div>
-                ))}
+            <div className="border-t border-[#153E63]/55 pt-2.5">
+              <div className="flex items-center justify-between">
+                <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#EEF6FF]">
+                  <AlertTriangle
+                    className={`h-3.5 w-3.5 ${
+                      linkedAnomalies.length > 0 ? 'text-amber-400' : 'text-[#91A9C1]'
+                    }`}
+                    aria-hidden="true"
+                  />
+                  <span>Related Anomalies ({linkedAnomalies.length})</span>
+                </span>
+                <Link
+                  to={`/anomaly-detection?component=${selectedComponent.id}${
+                    linkedAnomalies[0] ? `&anomalyId=${linkedAnomalies[0].id}` : ''
+                  }${noradQuerySuffix}`}
+                  className="text-[10px] font-semibold text-[#13AAFF] hover:underline"
+                >
+                  View All →
+                </Link>
               </div>
-            )}
 
-            <div className="mt-2.5 grid grid-cols-1 gap-1.5">
-              <Link
-                to={`/anomaly-detection?component=${selectedComponent.id}${
-                  linkedAnomalies[0] ? `&anomalyId=${linkedAnomalies[0].id}` : ''
-                }${noradQuerySuffix}`}
-                className="sg-secondary-btn flex items-center justify-between rounded-xl px-3 py-2 text-[11px] font-semibold text-[#EEF6FF]"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Activity className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
-                  Open Anomaly Detection
-                </span>
-                <ArrowRight className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
-              </Link>
-
-              <Link
-                to={`/fault-diagnosis?component=${selectedComponent.id}${
-                  linkedAnomalies[0] ? `&anomalyId=${linkedAnomalies[0].id}` : ''
-                }${noradQuerySuffix}`}
-                className="sg-primary-btn flex items-center justify-between rounded-xl px-3 py-2 text-[11px] font-semibold text-[#EEF6FF]"
-              >
-                <span className="flex items-center gap-1.5">
-                  <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-                  Open Fault Diagnosis
-                </span>
-                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </Link>
+              {linkedAnomalies.length === 0 ? (
+                <p className="mt-1.5 text-[10px] text-[#91A9C1]">
+                  No anomalies attributed to this component.
+                </p>
+              ) : (
+                <div className="mt-1.5 space-y-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 p-2 text-[10px]">
+                  <p className="font-semibold text-[#EEF6FF]">
+                    {linkedAnomalies[0].title}
+                  </p>
+                  <p className="text-[#91A9C1]">
+                    <span className="font-semibold text-[#7AD6FF]">Observed: </span>
+                    {linkedAnomalies[0].affectedChannels.join(', ')}
+                  </p>
+                  <p className="text-amber-200/95">
+                    <span className="font-semibold">AI Hypothesis: </span>
+                    {linkedAnomalies[0].possibleCauses[0]}
+                  </p>
+                </div>
+              )}
             </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 border-t border-[#153E63]/55 pt-2.5">
+            <Link
+              to={`/telemetry-intelligence?component=${selectedComponent.id}${
+                selectedComponent.channels[0]
+                  ? `&channel=${selectedComponent.channels[0]}`
+                  : ''
+              }${noradQuerySuffix}`}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#153E63] bg-[#061831] px-2.5 py-2 text-[11px] font-semibold text-[#EEF6FF] transition hover:border-[#13AAFF]"
+            >
+              <Activity className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
+              <span>View Telemetry</span>
+            </Link>
+
+            <Link
+              to={`/fault-diagnosis?component=${selectedComponent.id}${
+                linkedAnomalies[0] ? `&anomalyId=${linkedAnomalies[0].id}` : ''
+              }${noradQuerySuffix}`}
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#153E63] bg-[#061831] px-2.5 py-2 text-[11px] font-semibold text-[#EEF6FF] transition hover:border-[#13AAFF]"
+            >
+              <Search className="h-3.5 w-3.5 text-[#7AD6FF]" aria-hidden="true" />
+              <span>Investigate</span>
+            </Link>
           </div>
         </div>
       )}

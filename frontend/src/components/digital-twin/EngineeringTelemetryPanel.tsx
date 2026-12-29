@@ -12,12 +12,14 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Thermometer,
+  Zap,
 } from 'lucide-react';
 import {
+  Area,
+  AreaChart,
   Brush,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -50,13 +52,16 @@ interface EngineeringTelemetryPanelProps {
   noradQuerySuffix: string;
 }
 
-const CHANNEL_STYLE: Record<TwinTelemetryChannel, { color: string; shortLabel: string }> = {
-  temperature: { color: '#F43F5E', shortLabel: 'Temperature (°C)' },
-  voltage: { color: '#13AAFF', shortLabel: 'Bus Voltage (V)' },
-  current: { color: '#38BDF8', shortLabel: 'Solar Current (A)' },
-  power: { color: '#F59E0B', shortLabel: 'Bus Power (W)' },
-  batterySoc: { color: '#10B981', shortLabel: 'Battery SoC (%)' },
-  commsSnr: { color: '#A78BFA', shortLabel: 'Comms SNR (dB)' },
+const CHANNEL_META: Record<
+  TwinTelemetryChannel,
+  { color: string; title: string; unit: string }
+> = {
+  temperature: { color: '#13AAFF', title: 'Temperature Trend', unit: '°C' },
+  power: { color: '#A78BFA', title: 'Power Consumption', unit: 'W' },
+  voltage: { color: '#38BDF8', title: 'Bus Voltage', unit: 'V' },
+  current: { color: '#F59E0B', title: 'Solar Array Current', unit: 'A' },
+  batterySoc: { color: '#10B981', title: 'Battery SoC', unit: '%' },
+  commsSnr: { color: '#F43F5E', title: 'Comms Downlink SNR', unit: 'dB' },
 };
 
 export function EngineeringTelemetryPanel({
@@ -71,26 +76,14 @@ export function EngineeringTelemetryPanel({
 }: EngineeringTelemetryPanelProps) {
   const [activeTab, setActiveTab] = useState<EngineeringBottomTab>('telemetry');
   const [panelState, setPanelState] = useState<'collapsed' | 'compact' | 'expanded'>('compact');
-  const [selectedChannels, setSelectedChannels] = useState<TwinTelemetryChannel[]>([
-    'temperature',
-    'voltage',
-    'batterySoc',
-    'commsSnr',
-  ]);
+  const [leftChannel, setLeftChannel] = useState<TwinTelemetryChannel>('temperature');
+  const [rightChannel, setRightChannel] = useState<TwinTelemetryChannel>('power');
+  const [enableZoomBrush, setEnableZoomBrush] = useState(false);
   const [noteText, setNoteText] = useState('');
   const [noteStatus, setNoteStatus] = useState<'Open' | 'Investigating' | 'Resolved'>(
     'Investigating'
   );
   const [savingNote, setSavingNote] = useState(false);
-
-  const toggleChannel = (ch: TwinTelemetryChannel) => {
-    setSelectedChannels((prev) => {
-      if (prev.includes(ch)) {
-        return prev.length > 1 ? prev.filter((item) => item !== ch) : prev;
-      }
-      return [...prev, ch];
-    });
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -115,8 +108,8 @@ export function EngineeringTelemetryPanel({
     }
   };
 
-  const latestPoint =
-    twinState?.telemetry?.points[twinState.telemetry.points.length - 1] ?? null;
+  const telemetryPoints = twinState?.telemetry?.points ?? [];
+  const latestPoint = telemetryPoints[telemetryPoints.length - 1] ?? null;
 
   return (
     <section
@@ -124,7 +117,7 @@ export function EngineeringTelemetryPanel({
       className="sg-glass-panel rounded-2xl border border-[#153E63]/80"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1">
           {(
             [
               { id: 'telemetry', label: 'Telemetry', icon: Activity },
@@ -145,7 +138,7 @@ export function EngineeringTelemetryPanel({
                 }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-[11px] font-semibold transition ${
                   active
-                    ? 'bg-[#0755DB] text-[#EEF6FF]'
+                    ? 'border border-[#13AAFF]/55 bg-[#07264D] text-[#EEF6FF]'
                     : 'text-[#91A9C1] hover:bg-[#07182B] hover:text-[#EEF6FF]'
                 }`}
               >
@@ -156,11 +149,43 @@ export function EngineeringTelemetryPanel({
           })}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {activeTab === 'telemetry' && panelState !== 'collapsed' && (
+            <>
+              <div className="inline-flex rounded-lg border border-[#153E63] bg-[#040E1F] p-0.5 text-[10px]">
+                {(['15m', '30m', '60m'] as TwinTimeRange[]).map((rng) => (
+                  <button
+                    key={rng}
+                    type="button"
+                    onClick={() => onChangeTimeRange(rng)}
+                    className={`rounded-md px-2 py-0.5 font-mono transition ${
+                      timeRange === rng
+                        ? 'bg-[#0755DB] text-[#EEF6FF]'
+                        : 'text-[#91A9C1] hover:text-[#EEF6FF]'
+                    }`}
+                  >
+                    {rng}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => setEnableZoomBrush((z) => !z)}
+                className={`rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
+                  enableZoomBrush
+                    ? 'border-[#13AAFF] bg-[#07264D] text-[#7AD6FF]'
+                    : 'border-[#153E63] bg-[#040E1F] text-[#91A9C1]'
+                }`}
+              >
+                Zoom Brush
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             onClick={onRefresh}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#153E63] bg-[#061326] px-2 py-1 text-[10px] text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#153E63] bg-[#040E1F] px-2 py-1 text-[10px] text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
           >
             <RefreshCw className="h-3 w-3" aria-hidden="true" />
             <span>Sync</span>
@@ -171,11 +196,9 @@ export function EngineeringTelemetryPanel({
             onClick={() =>
               setPanelState((prev) => (prev === 'expanded' ? 'compact' : 'expanded'))
             }
-            title={panelState === 'expanded' ? 'Restore panel height' : 'Expand telemetry panel'}
-            aria-label={
-              panelState === 'expanded' ? 'Restore panel height' : 'Expand telemetry panel'
-            }
-            className="rounded-lg border border-[#153E63] bg-[#061326] p-1 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+            title={panelState === 'expanded' ? 'Compact panel' : 'Expand panel'}
+            aria-label={panelState === 'expanded' ? 'Compact panel' : 'Expand panel'}
+            className="rounded-lg border border-[#153E63] bg-[#040E1F] p-1 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
           >
             {panelState === 'expanded' ? (
               <Minimize2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -193,7 +216,7 @@ export function EngineeringTelemetryPanel({
             aria-label={
               panelState === 'collapsed' ? 'Expand bottom panel' : 'Collapse bottom panel'
             }
-            className="rounded-lg border border-[#153E63] bg-[#061326] p-1 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
+            className="rounded-lg border border-[#153E63] bg-[#040E1F] p-1 text-[#91A9C1] hover:border-[#13AAFF] hover:text-[#EEF6FF]"
           >
             {panelState === 'collapsed' ? (
               <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -206,128 +229,176 @@ export function EngineeringTelemetryPanel({
 
       {panelState !== 'collapsed' && (
         <div
-          className={`border-t border-[#153E63]/65 px-3.5 py-3 ${
-            panelState === 'expanded' ? 'min-h-[340px]' : ''
+          className={`border-t border-[#153E63]/65 px-3.5 py-2.5 ${
+            panelState === 'expanded' ? 'min-h-[300px]' : ''
           }`}
         >
           {activeTab === 'telemetry' && (
-            <div className="space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {(Object.keys(CHANNEL_STYLE) as TwinTelemetryChannel[]).map((ch) => {
-                    const active = selectedChannels.includes(ch);
-                    return (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => toggleChannel(ch)}
-                        className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-medium transition ${
-                          active
-                            ? 'border-[#13AAFF]/70 bg-[#07264D] text-[#EEF6FF]'
-                            : 'border-[#153E63] bg-[#061326] text-[#91A9C1]'
-                        }`}
-                      >
-                        <span
-                          className="h-2 w-2 rounded-full"
-                          style={{ backgroundColor: CHANNEL_STYLE[ch].color }}
-                        />
-                        <span>{CHANNEL_STYLE[ch].shortLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="inline-flex rounded-lg border border-[#153E63] bg-[#061326] p-0.5 text-[10px]">
-                    {(['15m', '30m', '60m'] as TwinTimeRange[]).map((rng) => (
-                      <button
-                        key={rng}
-                        type="button"
-                        onClick={() => onChangeTimeRange(rng)}
-                        className={`rounded-md px-2 py-0.5 font-mono transition ${
-                          timeRange === rng
-                            ? 'bg-[#0755DB] text-[#EEF6FF]'
-                            : 'text-[#91A9C1] hover:text-[#EEF6FF]'
-                        }`}
-                      >
-                        {rng}
-                      </button>
-                    ))}
-                  </div>
-                  {twinState?.telemetry && (
-                    <DataClassificationBadge
-                      classification={twinState.telemetry.classification}
-                      compact
-                    />
-                  )}
-                </div>
-              </div>
-
+            <div className="space-y-2">
               {!twinState?.telemetry ? (
-                <div className="flex h-40 items-center justify-center rounded-xl border border-[#153E63]/65 bg-[#020713] text-xs text-[#91A9C1]">
+                <div className="flex h-36 items-center justify-center rounded-xl border border-[#153E63]/65 bg-[#040E1F] text-xs text-[#91A9C1]">
                   No telemetry stream connected under the No Telemetry scenario.
                 </div>
               ) : (
-                <>
-                  <div className={panelState === 'expanded' ? 'h-56 w-full' : 'h-44 w-full'}>
-                    <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={twinState.telemetry.points}>
-                        <CartesianGrid
-                          stroke="#153E63"
-                          strokeOpacity={0.32}
-                          strokeDasharray="3 3"
-                        />
-                        <XAxis dataKey="label" stroke="#91A9C1" tick={{ fontSize: 10 }} />
-                        <YAxis stroke="#91A9C1" tick={{ fontSize: 10 }} />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: '#07182B',
-                            borderColor: '#153E63',
-                            borderRadius: '0.75rem',
-                            fontSize: '11px',
-                            color: '#EEF6FF',
-                          }}
-                        />
-                        {selectedChannels.map((ch) => (
-                          <Line
-                            key={ch}
-                            type="monotone"
-                            dataKey={ch}
-                            name={CHANNEL_STYLE[ch].shortLabel}
-                            stroke={CHANNEL_STYLE[ch].color}
-                            strokeWidth={2}
-                            dot={false}
+                <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">
+                  <div className="rounded-xl border border-[#153E63]/75 bg-[#040E1F]/80 p-2.5 lg:col-span-4">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#EEF6FF]">
+                        <Thermometer className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
+                        <span>{CHANNEL_META[leftChannel].title}</span>
+                      </div>
+                      <select
+                        aria-label="Primary telemetry chart channel"
+                        value={leftChannel}
+                        onChange={(e) => setLeftChannel(e.target.value as TwinTelemetryChannel)}
+                        className="rounded-md border border-[#153E63] bg-[#020713] px-1.5 py-0.5 text-[10px] text-[#7AD6FF]"
+                      >
+                        <option value="temperature">Temperature (°C)</option>
+                        <option value="voltage">Voltage (V)</option>
+                        <option value="commsSnr">Comms SNR (dB)</option>
+                      </select>
+                    </div>
+                    <div className={panelState === 'expanded' ? 'h-44 w-full' : 'h-28 w-full'}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={telemetryPoints}>
+                          <defs>
+                            <linearGradient id="sgLeftGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor={CHANNEL_META[leftChannel].color} stopOpacity={0.35} />
+                              <stop offset="95%" stopColor={CHANNEL_META[leftChannel].color} stopOpacity={0.0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid stroke="#153E63" strokeOpacity={0.3} strokeDasharray="3 3" />
+                          <XAxis dataKey="label" stroke="#91A9C1" tick={{ fontSize: 9 }} />
+                          <YAxis domain={['auto', 'auto']} stroke="#91A9C1" tick={{ fontSize: 9 }} width={30} />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: '#07182B',
+                              borderColor: '#153E63',
+                              borderRadius: '0.5rem',
+                              fontSize: '10px',
+                              color: '#EEF6FF',
+                            }}
                           />
-                        ))}
-                        <Brush
-                          dataKey="label"
-                          height={18}
-                          stroke="#13AAFF"
-                          fill="#040E1F"
-                          travellerWidth={8}
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
+                          <Area
+                            type="monotone"
+                            dataKey={leftChannel}
+                            name={`${CHANNEL_META[leftChannel].title} (${CHANNEL_META[leftChannel].unit})`}
+                            stroke={CHANNEL_META[leftChannel].color}
+                            strokeWidth={2}
+                            fill="url(#sgLeftGrad)"
+                          />
+                          {enableZoomBrush && (
+                            <Brush dataKey="label" height={16} stroke="#13AAFF" fill="#020713" />
+                          )}
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
                   </div>
 
-                  {latestPoint && (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#153E63]/65 bg-[#040E1F]/85 px-3 py-1.5 text-[10px] text-[#91A9C1]">
-                      <span>
-                        Source: <strong className="text-[#EEF6FF]">{twinState.telemetry.source}</strong>
-                      </span>
-                      <div className="flex flex-wrap items-center gap-3 font-mono text-[#EEF6FF]">
-                        {selectedChannels.map((ch) => (
-                          <span key={ch}>
-                            {CHANNEL_STYLE[ch].shortLabel.split(' ')[0]}: {latestPoint[ch]}
-                          </span>
-                        ))}
+                  <div className="rounded-xl border border-[#153E63]/75 bg-[#040E1F]/80 p-2.5 lg:col-span-4">
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#EEF6FF]">
+                        <Zap className="h-3.5 w-3.5 text-[#A78BFA]" aria-hidden="true" />
+                        <span>{CHANNEL_META[rightChannel].title}</span>
                       </div>
-                      <span className="font-mono text-[#7AD6FF]">
-                        Latest: {latestPoint.timestamp.slice(0, 19).replace('T', ' ')} UTC
-                      </span>
+                      <select
+                        aria-label="Secondary telemetry chart channel"
+                        value={rightChannel}
+                        onChange={(e) => setRightChannel(e.target.value as TwinTelemetryChannel)}
+                        className="rounded-md border border-[#153E63] bg-[#020713] px-1.5 py-0.5 text-[10px] text-[#C4B5FD]"
+                      >
+                        <option value="power">Power Consumption (W)</option>
+                        <option value="current">Solar Current (A)</option>
+                        <option value="batterySoc">Battery SoC (%)</option>
+                      </select>
                     </div>
-                  )}
-                </>
+                    <div className={panelState === 'expanded' ? 'h-44 w-full' : 'h-28 w-full'}>
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={telemetryPoints}>
+                          <defs>
+                            <linearGradient id="sgRightGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor={CHANNEL_META[rightChannel].color} stopOpacity={0.35} />
+                              <stop offset="95%" stopColor={CHANNEL_META[rightChannel].color} stopOpacity={0.0} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid stroke="#153E63" strokeOpacity={0.3} strokeDasharray="3 3" />
+                          <XAxis dataKey="label" stroke="#91A9C1" tick={{ fontSize: 9 }} />
+                          <YAxis domain={['auto', 'auto']} stroke="#91A9C1" tick={{ fontSize: 9 }} width={34} />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: '#07182B',
+                              borderColor: '#153E63',
+                              borderRadius: '0.5rem',
+                              fontSize: '10px',
+                              color: '#EEF6FF',
+                            }}
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey={rightChannel}
+                            name={`${CHANNEL_META[rightChannel].title} (${CHANNEL_META[rightChannel].unit})`}
+                            stroke={CHANNEL_META[rightChannel].color}
+                            strokeWidth={2}
+                            fill="url(#sgRightGrad)"
+                          />
+                          {enableZoomBrush && (
+                            <Brush dataKey="label" height={16} stroke="#A78BFA" fill="#020713" />
+                          )}
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col justify-between rounded-xl border border-[#153E63]/75 bg-[#040E1F]/80 p-2.5 lg:col-span-4">
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <span className="flex items-center gap-1.5 text-[11px] font-bold text-[#EEF6FF]">
+                        <Activity className="h-3.5 w-3.5 text-[#13AAFF]" aria-hidden="true" />
+                        <span>Component Events</span>
+                      </span>
+                      <DataClassificationBadge
+                        classification={twinState.telemetry.classification}
+                        compact
+                      />
+                    </div>
+
+                    <div className="max-h-24 space-y-1.5 overflow-y-auto pr-1 text-[11px]">
+                      {twinState.eventHistory.slice(0, 4).map((ev) => (
+                        <button
+                          key={ev.id}
+                          type="button"
+                          onClick={() => {
+                            if (ev.componentId && ev.componentId !== 'unmapped') {
+                              onSelectComponent(ev.componentId);
+                            }
+                          }}
+                          className="flex w-full items-center justify-between gap-2 rounded-lg border border-[#153E63]/55 bg-[#020713]/75 px-2.5 py-1.5 text-left hover:border-[#13AAFF]"
+                        >
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`h-2 w-2 shrink-0 rounded-full ${
+                                ev.eventType === 'anomaly' ? 'bg-amber-400' : 'bg-emerald-400'
+                              }`}
+                            />
+                            <span className="truncate text-[#EEF6FF]">{ev.summary}</span>
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] text-[#91A9C1]">
+                            {ev.timestamp.slice(11, 16)} UTC
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+
+                    {latestPoint && (
+                      <div className="mt-1.5 flex items-center justify-between border-t border-[#153E63]/45 pt-1 text-[10px] text-[#91A9C1]">
+                        <span className="truncate">{twinState.telemetry.source}</span>
+                        <span className="font-mono text-[#7AD6FF]">
+                          {latestPoint[leftChannel]} {CHANNEL_META[leftChannel].unit} ·{' '}
+                          {latestPoint[rightChannel]} {CHANNEL_META[rightChannel].unit}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
           )}
@@ -367,7 +438,7 @@ export function EngineeringTelemetryPanel({
                     key={comp.id}
                     type="button"
                     onClick={() => onSelectComponent(comp.id)}
-                    className="flex items-center justify-between gap-2 rounded-xl border border-[#153E63]/70 bg-[#061326]/75 px-3 py-2 text-left hover:border-[#13AAFF]"
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#153E63]/70 bg-[#040E1F]/80 px-3 py-2 text-left hover:border-[#13AAFF]"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-[#EEF6FF]">{comp.name}</p>
@@ -400,7 +471,7 @@ export function EngineeringTelemetryPanel({
                 twinState?.anomalies.map((an) => (
                   <div
                     key={an.id}
-                    className="rounded-xl border border-[#153E63]/75 bg-[#061326]/80 p-3"
+                    className="rounded-xl border border-[#153E63]/75 bg-[#040E1F]/80 p-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -475,7 +546,7 @@ export function EngineeringTelemetryPanel({
                 <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#EEF6FF]">
                   Component Selection & System Event Timeline
                 </h4>
-                <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                <div className="max-h-40 space-y-1.5 overflow-y-auto pr-1 text-xs">
                   {(twinState?.eventHistory ?? []).length === 0 ? (
                     <p className="py-4 text-center text-[#91A9C1]">
                       No component or telemetry events recorded yet.
@@ -490,7 +561,7 @@ export function EngineeringTelemetryPanel({
                             onSelectComponent(ev.componentId);
                           }
                         }}
-                        className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#153E63]/70 bg-[#061326]/75 px-3 py-2 text-left hover:border-[#13AAFF]"
+                        className="flex w-full items-center justify-between gap-2 rounded-xl border border-[#153E63]/70 bg-[#040E1F]/80 px-3 py-2 text-left hover:border-[#13AAFF]"
                       >
                         <div className="min-w-0">
                           <span className="block truncate font-medium text-[#EEF6FF]">
@@ -516,11 +587,11 @@ export function EngineeringTelemetryPanel({
                     <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#7AD6FF]">
                       Engineering Investigation Notes
                     </h4>
-                    <div className="max-h-32 space-y-1.5 overflow-y-auto pr-1 text-xs">
+                    <div className="max-h-28 space-y-1.5 overflow-y-auto pr-1 text-xs">
                       {twinState?.investigations.slice(0, 6).map((inv) => (
                         <div
                           key={inv.id}
-                          className="rounded-xl border border-[#153E63]/70 bg-[#061326]/75 px-3 py-2"
+                          className="rounded-xl border border-[#153E63]/70 bg-[#040E1F]/80 px-3 py-2"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-[#EEF6FF]">
@@ -540,7 +611,7 @@ export function EngineeringTelemetryPanel({
 
               <form
                 onSubmit={handleSubmit}
-                className="space-y-2 rounded-xl border border-[#153E63]/75 bg-[#061326]/80 p-3 lg:col-span-5"
+                className="space-y-2 rounded-xl border border-[#153E63]/75 bg-[#040E1F]/80 p-3 lg:col-span-5"
               >
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[#EEF6FF]">
@@ -560,7 +631,7 @@ export function EngineeringTelemetryPanel({
                   </select>
                 </div>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={noteText}
                   onChange={(e) => setNoteText(e.target.value)}
                   placeholder="Document subsystem telemetry observation or fault hypothesis..."

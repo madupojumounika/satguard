@@ -1,16 +1,18 @@
 import { useEffect } from 'react';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ProtectedRoute } from '../components/ProtectedRoute';
-import { useAuth } from '../context/AuthContext';
+import { AnomalyDetectionPage } from '../pages/AnomalyDetectionPage';
 import { AuthPage } from '../pages/AuthPage';
 import { DashboardModulePlaceholderPage } from '../pages/DashboardModulePlaceholderPage';
 import { DigitalTwinPage } from '../pages/DigitalTwinPage';
+import { FaultDiagnosisPage } from '../pages/FaultDiagnosisPage';
 import { LandingPage } from '../pages/LandingPage';
 import { MissionControlPage } from '../pages/MissionControlPage';
 import { OnboardingPage } from '../pages/OnboardingPage';
 import { OrbitalIntelligencePage } from '../pages/OrbitalIntelligencePage';
 import { PlaceholderRoutePage } from '../pages/PlaceholderRoutePage';
 import { SatelliteExplorerPage } from '../pages/SatelliteExplorerPage';
+import { TelemetryIntelligencePage } from '../pages/TelemetryIntelligencePage';
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -18,34 +20,6 @@ function ScrollToTop() {
     window.scrollTo(0, 0);
   }, [pathname]);
   return null;
-}
-
-function DualContextPlaceholder({
-  title,
-  routePath,
-  description,
-}: {
-  title: string;
-  routePath: string;
-  description: string;
-}) {
-  const { isAuthenticated } = useAuth();
-  if (isAuthenticated) {
-    return (
-      <DashboardModulePlaceholderPage
-        title={title}
-        routePath={routePath}
-        description={description}
-      />
-    );
-  }
-  return (
-    <PlaceholderRoutePage
-      title={title}
-      routePath={routePath}
-      description={description}
-    />
-  );
 }
 
 export function AppRoutes() {
@@ -67,16 +41,10 @@ export function AppRoutes() {
           <Route path="/explore" element={<SatelliteExplorerPage />} />
           <Route path="/satellites" element={<SatelliteExplorerPage />} />
           <Route path="/digital-twin" element={<DigitalTwinPage />} />
-          <Route
-            path="/fault-diagnosis"
-            element={
-              <DashboardModulePlaceholderPage
-                title="Fault Diagnosis (Coming Soon)"
-                routePath="/fault-diagnosis"
-                description="Diagnostic root-cause investigation and subsystem fault attribution will be implemented in a subsequent phase."
-              />
-            }
-          />
+          <Route path="/telemetry" element={<TelemetryIntelligencePage />} />
+          <Route path="/telemetry-intelligence" element={<TelemetryIntelligencePage />} />
+          <Route path="/anomaly-detection" element={<AnomalyDetectionPage />} />
+          <Route path="/fault-diagnosis" element={<FaultDiagnosisPage />} />
           <Route
             path="/predictive-health"
             element={
@@ -130,16 +98,6 @@ export function AppRoutes() {
         </Route>
 
         <Route
-          path="/telemetry-intelligence"
-          element={
-            <DualContextPlaceholder
-              title="Telemetry Intelligence (Coming Soon)"
-              routePath="/telemetry-intelligence"
-              description="Coming soon. Multi-channel spacecraft telemetry inspection and historical dataset exploration will be implemented in a subsequent phase."
-            />
-          }
-        />
-        <Route
           path="/contact"
           element={
             <PlaceholderRoutePage
@@ -156,16 +114,6 @@ export function AppRoutes() {
               title="Documentation Portal (Coming Soon)"
               routePath="/docs"
               description="Coming soon. Interactive user and API documentation for SatGuard AI will be published alongside backend and AI service implementation."
-            />
-          }
-        />
-        <Route
-          path="/anomaly-detection"
-          element={
-            <DualContextPlaceholder
-              title="AI Anomaly Detection"
-              routePath="/anomaly-detection"
-              description="Temporary route placeholder. Telemetry anomaly inspection and alert triage views will be implemented in a subsequent phase."
             />
           }
         />
